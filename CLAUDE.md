@@ -11,6 +11,7 @@ Students clone the public repo `briandav22/kentik-training-labs`, a copy of this
 ## Layout
 
 - `lab.py`: the entry point.
+- `install-agent.sh`: installs the Universal Agent on an upstart host (Ubuntu 14.04, the Launchpad hosts), where Kentik's installer fails at its last step (a systemd service). It runs the installer if the agent isn't in `/opt/kentik` yet (the student pastes the command from their portal), writes `/etc/init/kagent.conf`, removes `/etc/systemd/system/kagent.service` and starts the agent; on a systemd host it changes nothing. Brian's fix (Dec 3, 2026: the steps he runs by hand on linux-server-gns3), as a script; the script itself hasn't run on a real 14.04 host yet. `tests/test_install_agent.py` runs it in a scratch folder (`KLAB_ROOT`) with a stand-in `initctl`, and `KLAB_INIT` stands in for process 1's name. `setup-host.sh` installs the packages the labs need.
 - `klab/site.py`: the practice network (devices, addresses, interfaces, services, paths). The same place as the course's `public/js/core/lab.js`; keep them in step.
 - `klab/netflow.py`: NetFlow v9 encode and decode, one exporter per device. From Brian's `webinarlabs`.
 - `klab/traffic.py`: everyday traffic, what sampling does to it, and the extra traffic of each case (`scenario`).

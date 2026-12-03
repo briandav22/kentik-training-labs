@@ -9,7 +9,7 @@ Python 3.4 or later (Ubuntu 14.04 and up), standard library only. Nothing to ins
 ## Before you start
 
 - A Linux host (2 CPUs, 2 GB of memory is enough) with `python3`, `git`, `iproute2`, `iptables`, `tcpdump` and, for lab 11, `snmpd`. On a fresh Ubuntu or Debian machine, `sudo bash setup-host.sh` installs them all. It works the same on any provider.
-- The Kentik Universal Agent installed on that host from your own portal. It listens for flow on UDP 9995.
+- The Kentik Universal Agent installed on that host from your own portal. It listens for flow on UDP 9995. On an older host that runs upstart instead of systemd (Ubuntu 14.04, such as the Launchpad hosts), Kentik's installer ends with an error. Run `sudo bash install-agent.sh` instead and paste the install command from your portal when it asks. It runs the installer, adds an upstart job for the agent (`/etc/init/kagent.conf`), removes the systemd unit the installer left, and starts the agent. It's safe to run again.
 
 ## Run it
 
@@ -22,6 +22,7 @@ sudo python3 lab.py start 1     # open the first lab and read its ticket
 
 | Command | What it does |
 |---|---|
+| `sudo bash install-agent.sh` | Installs the Universal Agent on an upstart host (Ubuntu 14.04): paste the install command from your portal |
 | `sudo python3 lab.py up` | Starts the network: three devices begin sending flow |
 | `python3 lab.py labs` | Lists the labs |
 | `sudo python3 lab.py start <n>` | Opens lab n and shows its ticket. `start 0` is a healthy network |

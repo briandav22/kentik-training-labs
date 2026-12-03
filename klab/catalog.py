@@ -44,19 +44,20 @@ LABS = [     # type: List[Dict]
          "In Launchpad, open **linux-server-gns3**, then its terminal.",
          {"cmd": "git clone https://github.com/briandav22/kentik-training-labs.git && cd kentik-training-labs",
           "text": "Download the training labs."},
-         "Copy the **Universal Agent** install command from your portal and run it in the terminal. If the download "
-         "fails on these older hosts, run the commands in the setup guide, then run the install again.",
+         {"cmd": "sudo bash install-agent.sh", "text": "Copy the **Universal Agent** install command from your portal. "
+          "Run this and paste it when asked: it runs the installer and finishes the job on these older hosts."},
          "Authorize the agent in your portal.",
          {"cmd": "sudo ss -ulnp | grep 9995", "text": "Check that something now listens for flow on UDP 9995."},
      ],
      "look": "Your agent authorized in your portal, the training labs on your host, and one line from ss showing a "
              "program on UDP 9995.",
-     "stuck": "Still failing after the guide? Keep the error on screen and ask your instructor.",
+     "stuck": "Still failing? Keep the error on screen and ask your instructor. Running the script again is safe.",
      "key": "This is what a customer does on day one: an agent inside their network, calling out to Kentik.",
      "needs": [], "adds": ["agent"],
      "answer": "Nothing to find: a setup. The agent install command carries each student's own account details, "
-               "so nobody should paste it into chat or share a screen with it visible. Brian: the install guide "
-               "for the older Launchpad hosts isn't in the labs yet."},
+               "so nobody should paste it into chat or share a screen with it visible. On the older Launchpad hosts "
+               "(Ubuntu 14.04, upstart instead of systemd) Kentik's installer fails at its last step; install-agent.sh "
+               "runs it, adds an upstart job for the agent, removes the leftover systemd unit and starts the agent."},
     {"id": "portal", "track": "setup", "engine": None, "label": "Setup", "title": "Connect your portal", "art": "portal",
      "time": 5, "level": "Start here", "course": "get-connected", "page": "portal",
      "line": "Your portal's email and API token, so the site can set labs up and clean them away.",

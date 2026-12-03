@@ -437,10 +437,15 @@
     return h('div', { class: 'cmd-row' }, h('p', { class: 'cmd-label' }, label), cmdBox(cmd));
   }
 
+  // A lab with no lab network may still have commands in its steps (the setup lab: git clone, install-agent.sh).
+  const hasCmds = l => (l.steps || []).some(s => s && typeof s === 'object' && s.cmd);
+
   function classRunCard(l) {
     const card = h('section', { class: 'card run', id: 'run' }, h('h3', null, 'Run it in your lab host’s terminal'));
     if (l.engine == null) {
-      card.append(h('p', { class: 'muted' }, 'Nothing to run on your host for this one: it all happens in your portal. Follow the steps.'));
+      card.append(h('p', { class: 'muted' }, hasCmds(l)
+        ? 'No lab network for this one: run the commands in its steps, in your host’s terminal.'
+        : 'Nothing to run on your host for this one: it all happens in your portal. Follow the steps.'));
       return card;
     }
     if (l.arm) {
@@ -463,7 +468,9 @@
     const card = h('section', { class: 'card run', id: 'run' });
     card.append(h('h3', null, 'Run it on this host'));
     if (l.engine == null) {
-      card.append(h('p', { class: 'muted' }, 'Nothing to launch for this one: it all happens in your portal. Follow the steps.'));
+      card.append(h('p', { class: 'muted' }, hasCmds(l)
+        ? 'Nothing to launch for this one: run the commands in its steps, in a terminal on this host.'
+        : 'Nothing to launch for this one: it all happens in your portal. Follow the steps.'));
       return card;
     }
     const isOpen = l.engine > 0 && st.open === l.engine;
