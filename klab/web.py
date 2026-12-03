@@ -141,42 +141,38 @@ def launch(lab: Dict, when: Optional[str] = None) -> Dict:
     return {"ok": r["ok"], "output": "\n\n".join(o for o in outputs if o)}
 
 
-class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = "klab"
-    key = ""
-    hosts = set()
-    classroom = False
+class LabSite(object):
+    """The lab site's pages and API, apart from any server, so that two servers can share it: lab.py ui serves it
+    on its own, and the course's serve.py serves the class copy inside the course, under /labs/ (Brian, Dec 3,
+    2026: one app, with a Labs button in the course and a way back).
 
-    def log_message(self, fmt, *args):                 # quiet: the terminal stays readable
-        pass
+    handle() takes a request and returns (code, content type, body, extra headers). The path is the site's own:
+    serve.py takes /labs off the front first. course is the course's address, for "Back to the course"."""
+
+    def __init__(self, key: str, classroom: bool = False, hosts=None, port: Optional[int] = None,
+                 course: Optional[str] = None) -> None:
+        self.key = key
+        self.classroom = classroom
+        self.hosts = hosts or set()
+        self.port = port
+        self.course = course
 
     # ---- plumbing
-    def _send(self, code: int, body: bytes, ctype: str, extra: Optional[Dict] = None) -> None:
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        for k, v in (extra or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+    @staticmethod
+    def _json(code: int, obj) -> Tuple:
+        return code, "application/json", json.dumps(obj).encode(), None
 
-    def _json(self, code: int, obj) -> None:
-        self._send(code, json.dumps(obj).encode(), "application/json")
-
-    def _host_ok(self) -> bool:
+    def _host_ok(self, headers) -> bool:
         """This server's own name or an address, on its own port. A name that isn't ours is how a web page
         reaches a local server through DNS tricks, so it's refused; a plain address can't be used that way,
         and lets a laptop open the site on a host started with --host 0.0.0.0."""
         if self.classroom:                       # nothing on the class copy is private but the answers, behind the key
             return True
-        host = (self.headers.get("Host") or "").lower()
+        host = (headers.get("Host") or "").lower()
         if host in self.hosts:
             return True
         name, _, port = host.rpartition(":")
-        if port != str(self.server.server_address[1]):
+        if port != str(self.port):
             return False
         try:
             ipaddress.ip_address(name.strip("[]"))
@@ -184,64 +180,65 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return False
 
-    def _key_ok(self) -> bool:
-        given = (self.headers.get("X-Lab-Key") or "").encode("utf-8")
+    def _key_ok(self, headers) -> bool:
+        given = (headers.get("X-Lab-Key") or "").encode("utf-8")
         return hmac.compare_digest(given, self.key.encode("utf-8"))
 
-    def _allowed(self, method: str, path: str) -> bool:
-        return self._key_ok() or (self.classroom and (method, path) in CLASS_OPEN)
+    def _allowed(self, method: str, path: str, headers) -> bool:
+        return self._key_ok(headers) or (self.classroom and (method, path) in CLASS_OPEN)
 
-    def _body(self) -> Dict:
+    @staticmethod
+    def _body(raw: bytes) -> Dict:
         try:
-            n = min(int(self.headers.get("Content-Length") or 0), 65536)
-            data = json.loads(self.rfile.read(n).decode() or "{}") if n else {}
+            data = json.loads(raw.decode() or "{}") if raw else {}
             return data if isinstance(data, dict) else {}
         except (ValueError, UnicodeDecodeError):
             return {}
 
     # ---- requests
-    def do_GET(self):
-        if not self._host_ok():
+    def handle(self, method: str, raw_path: str, headers, raw_body: bytes = b"") -> Tuple:
+        if not self._host_ok(headers):
             return self._json(403, {"error": "Wrong host"})
-        url = urllib.parse.urlsplit(self.path)
-        if url.path.startswith("/api/"):
-            if not self._allowed("GET", url.path):
-                return self._json(403, {"error": "instructor" if self.classroom else "key"})
-            return self._api("GET", url.path, dict(urllib.parse.parse_qsl(url.query)), {})
-        self._static(url.path)
+        url = urllib.parse.urlsplit(raw_path)
+        refused = {"error": "instructor" if self.classroom else "key"}
+        if method == "GET":
+            if url.path.startswith("/api/"):
+                if not self._allowed("GET", url.path, headers):
+                    return self._json(403, refused)
+                return self._api("GET", url.path, dict(urllib.parse.parse_qsl(url.query)), {})
+            return self._static(url.path)
+        if method == "POST":
+            if not url.path.startswith("/api/") or not self._allowed("POST", url.path, headers):
+                return self._json(403, refused)
+            if not (headers.get("Content-Type") or "").startswith("application/json"):
+                return self._json(415, {"error": "JSON only"})
+            return self._api("POST", url.path, {}, self._body(raw_body))
+        return self._json(405, {"error": "GET or POST only"})
 
-    def do_POST(self):
-        if not self._host_ok():
-            return self._json(403, {"error": "Wrong host"})
-        url = urllib.parse.urlsplit(self.path)
-        if not url.path.startswith("/api/") or not self._allowed("POST", url.path):
-            return self._json(403, {"error": "instructor" if self.classroom else "key"})
-        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-            return self._json(415, {"error": "JSON only"})
-        self._api("POST", url.path, {}, self._body())
-
-    def _static(self, path: str) -> None:
+    def _static(self, path: str) -> Tuple:
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
         full = os.path.normpath(os.path.join(UI, rel))
         if not full.startswith(UI + os.sep) or not os.path.isfile(full):
-            return self._send(404, b"Not found", "text/plain")
+            return 404, "text/plain", b"Not found", None
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "image/svg+xml"):
             ctype += "; charset=utf-8"
         with open(full, "rb") as f:
-            self._send(200, f.read(), ctype, {"Content-Security-Policy":
-                       "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-                       "script-src 'self'; connect-src 'self'; frame-ancestors 'none'"})
+            return 200, ctype, f.read(), {"Content-Security-Policy":
+                                         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                                         "script-src 'self'; connect-src 'self'; frame-ancestors 'none'"}
 
-    def _api(self, method: str, path: str, q: Dict, body: Dict) -> None:
+    def _api(self, method: str, path: str, q: Dict, body: Dict) -> Tuple:
         route = (method, path)
         lab = catalog.by_id(body.get("id") or q.get("id") or "")
-        if self.classroom and self._class_api(route, lab, body):
-            return
+        if self.classroom:
+            answered = self._class_api(route, lab, body)
+            if answered:
+                return answered
         if route == ("GET", "/api/catalog"):
             return self._json(200, catalog.catalog())
         if route == ("GET", "/api/status"):
-            return self._json(200, status())
+            return self._json(200, dict(status(), course=self.course))
         if route == ("GET", "/api/hint"):
             if not lab or not lab["engine"] or lab.get("replay"):
                 return self._json(404, {"error": "No hints for this one: its steps say what to look for."})
@@ -306,35 +303,66 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 result["host"] = {"ok": False, "needs_root": True, "cmd": "sudo python3 lab.py down",
                                   "output": "Run this in a terminal to stop the lab network:\n  sudo python3 lab.py down"}
             return self._json(200, result)
-        self._json(404, {"error": "No such call"})
+        return self._json(404, {"error": "No such call"})
 
-    def _class_api(self, route: Tuple[str, str], lab: Optional[Dict], body: Dict) -> bool:
-        """The class copy runs nothing: a button answers with the command for your own host. True if answered."""
+    def _class_api(self, route: Tuple[str, str], lab: Optional[Dict], body: Dict) -> Optional[Tuple]:
+        """The class copy runs nothing: a button answers with the command for your own host. None if not ours."""
         method, path = route
         if route == ("GET", "/api/status"):
-            self._json(200, class_status())
-        elif path.startswith("/api/portal"):
-            self._json(400, {"error": "Your portal details stay on your own lab host. In its terminal: "
-                                      "python3 lab.py portal set"})
-        elif route == ("POST", "/api/launch"):
+            return self._json(200, dict(class_status(), course=self.course))
+        if path.startswith("/api/portal"):
+            return self._json(400, {"error": "Your portal details stay on your own lab host. In its terminal: "
+                                             "python3 lab.py portal set"})
+        if route == ("POST", "/api/launch"):
             if not lab:
-                self._json(404, {"error": "No such lab"})
-            elif lab["engine"] is None:
-                self._json(200, {"ok": True, "output": "Nothing to launch on your host for this one: follow its steps."})
-            else:
-                self._json(200, terminal(start_cmd(lab, body.get("when"))))
-        elif route == ("POST", "/api/check"):
-            self._json(200, terminal("sudo python3 lab.py check"))
-        elif route == ("POST", "/api/healthy"):
-            self._json(200, terminal("sudo python3 lab.py start 0"))
-        elif route in (("POST", "/api/stop"), ("POST", "/api/reset")):
+                return self._json(404, {"error": "No such lab"})
+            if lab["engine"] is None:
+                return self._json(200, {"ok": True, "output": "Nothing to launch on your host for this one: follow its steps."})
+            return self._json(200, terminal(start_cmd(lab, body.get("when"))))
+        if route == ("POST", "/api/check"):
+            return self._json(200, terminal("sudo python3 lab.py check"))
+        if route == ("POST", "/api/healthy"):
+            return self._json(200, terminal("sudo python3 lab.py start 0"))
+        if route in (("POST", "/api/stop"), ("POST", "/api/reset")):
             out = terminal("sudo python3 lab.py down")
-            self._json(200, {"plan": portal.plan(), "host": out} if path == "/api/reset" else out)
-        elif route == ("POST", "/api/tell"):
-            self._json(200, terminal("sudo python3 lab.py tell " + " ".join(str(x) for x in (body.get("request") or [])[:3])))
-        else:
-            return False
-        return True
+            return self._json(200, {"plan": portal.plan(), "host": out} if path == "/api/reset" else out)
+        if route == ("POST", "/api/tell"):
+            return self._json(200, terminal("sudo python3 lab.py tell " + " ".join(str(x) for x in (body.get("request") or [])[:3])))
+        return None
+
+
+def response_headers(ctype: str, body: bytes, extra: Optional[Dict] = None) -> list:
+    """The headers every answer from the lab site carries, whichever server sends it."""
+    out = [("Content-Type", ctype), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+           ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")]
+    return out + list((extra or {}).items())
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    """lab.py ui's own server: it hands every request to its LabSite."""
+    server_version = "klab"
+    site = None                                      # a LabSite, set by make_server
+
+    def log_message(self, fmt, *args):                 # quiet: the terminal stays readable
+        pass
+
+    def _reply(self, result: Tuple) -> None:
+        code, ctype, body, extra = result
+        self.send_response(code)
+        for k, v in response_headers(ctype, body, extra):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._reply(self.site.handle("GET", self.path, self.headers))
+
+    def do_POST(self):
+        try:
+            n = min(int(self.headers.get("Content-Length") or 0), 65536)
+        except ValueError:
+            n = 0
+        self._reply(self.site.handle("POST", self.path, self.headers, self.rfile.read(n) if n > 0 else b""))
 
 
 def new_key() -> str:
@@ -361,12 +389,12 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def make_server(host: str, port: int, key: str, classroom: bool = False) -> Server:
-    handler = type("LabHandler", (Handler,), {"classroom": classroom})
+    handler = type("LabHandler", (Handler,), {})
     httpd = Server((host, port), handler)
     real_port = httpd.server_address[1]
     names = {"127.0.0.1", "localhost", host}
-    handler.key = key
-    handler.hosts = {"%s:%d" % (n, real_port) for n in names if n not in ("", "0.0.0.0")}
+    hosts = {"%s:%d" % (n, real_port) for n in names if n not in ("", "0.0.0.0")}
+    handler.site = LabSite(key, classroom=classroom, hosts=hosts, port=real_port)
     return httpd
 
 

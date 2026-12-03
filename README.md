@@ -1,6 +1,6 @@
 # Kentik training labs
 
-Hands-on labs for the Kentik training course. One command plays a small made-up network on your Linux host. Its three devices send real NetFlow to the Kentik Universal Agent on the same host, and from there into your own Kentik portal.
+Hands-on labs for the Kentik training course. They live in the course's repo, in `labs/` (since Dec 3, 2026), and the course serves them at `/labs/`: the **Labs** button at the top right of the course. Students get this folder on their lab hosts from the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), a copy of it, since the course repo is private. One command plays a small made-up network on your Linux host. Its three devices send real NetFlow to the Kentik Universal Agent on the same host, and from there into your own Kentik portal.
 
 In every lab you are the SE and the lab plays the customer. A ticket arrives. You ask questions, look at the host, fix what's wrong, and confirm it in Kentik.
 
@@ -42,13 +42,9 @@ Commands that change something need `sudo`. Leave the network running between la
 
 Every lab is also a page in a browser: its ticket, its steps, the customer to ask, hints, and the commands to run. There are two ways to use it.
 
-**In class, from the instructor's laptop** (for lab hosts with only a terminal, such as the Launchpad hosts). The instructor runs the class copy next to the course:
+**In class, inside the course** (for lab hosts with only a terminal, such as the Launchpad hosts). The course's `python3 serve.py` serves the class copy at `/labs/`: the **Labs** button at the top right of the course opens it, and **Back to the course** comes back. The presenter's Labs button carries the presenter key, which shows the answers. Without the course, `python3 lab.py ui --classroom` serves the same class copy on its own (it prints a link for the room, and one with a key for you).
 
-```bash
-python3 lab.py ui --classroom   # prints a link for the room, and one with a key for you
-```
-
-- Students open the room's link. They read each lab there, ask the customer and take hints, and copy each command into their own lab host's terminal: `sudo python3 lab.py start 2`, `sudo python3 lab.py check`, and so on.
+- Students open the labs. They read each lab there, ask the customer and take hints, and copy each command into their own lab host's terminal: `sudo python3 lab.py start 2`, `sudo python3 lab.py check`, and so on.
 - The class copy runs nothing and keeps no one's portal details. Only the instructor's link, with the key, shows the answers (**Instructor view**, at the foot of the page).
 - It needs no sudo and runs on any machine with Python 3, a Mac included.
 
@@ -121,3 +117,12 @@ Kentik tells devices apart by the address their flow comes from. `lab.py up` add
 ## Status
 
 Written Nov 11, 2026. Every lab was run end to end on Linux against the stand-in listener, and lab 11 against a real `snmpd`. **Labs 6 to 11 have not been run against a real Universal Agent or a Kentik portal yet**; labs 1 to 5 are being proven on a test host. `core-sw-01` sends NetFlow for now; in the course it is an sFlow switch.
+
+## Updating the students' copy
+
+Students clone the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), which is a copy of this folder. After merging a change to `labs/` into the course's `main`, publish it from the course repo:
+
+```bash
+git subtree push --prefix=labs https://github.com/briandav22/kentik-training-labs.git main
+```
+

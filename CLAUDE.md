@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-The hands-on labs for Brian's Kentik training course. The course app is `briandav22/kentik-training`; the project's decisions, proposal and backlog are in `briandav22/kentik-training-docs` (read its `AGENTS.md`, `HANDOFF.md` and `docs/markdown/redesign-proposal.md` first).
+The hands-on labs for Brian's Kentik training course. Since Dec 3, 2026 they live in the course's repo (`briandav22/kentik-training`), in this `labs/` folder; the course's own `CLAUDE.md`, one folder up, covers the rest of the repo. The project's decisions, proposal and backlog are in `briandav22/kentik-training-docs` (read its `AGENTS.md`, `HANDOFF.md` and `docs/markdown/redesign-proposal.md` first).
+
+Students clone the public repo `briandav22/kentik-training-labs`, a copy of this folder, because the course repo is private. After a change here merges into the course's `main`, Brian publishes it with `git subtree push --prefix=labs https://github.com/briandav22/kentik-training-labs.git main` (README). Don't push to that repo yourself without his go-ahead.
 
 ## What this is
 
@@ -20,9 +22,9 @@ The hands-on labs for Brian's Kentik training course. The course app is `brianda
 - `klab/cli.py`: the commands.
 - `klab/catalog.py`: the lab site's tiles and pages: tracks, steps (from the course's lab steps, Nov 20, 2026), what success looks like, what each lab needs in the portal and adds to it (so a reset can take it out), and the instructor's answer. Every lab in `labs.py` has one entry; a `replay` reruns a case's traffic for another lab (alerting, AI).
 - `klab/portal.py`: the student's portal details (email, API token, region) in `~/.kentik.env`, a read-only test (the device list), and what a reset takes out (the agent always stays). `PORTAL_WRITES` is off: nothing changes the portal yet. `lab.py portal set` saves them from a terminal.
-- `klab/web.py`: the lab site's server and JSON API (`lab.py ui`). It runs the same functions as the commands, under one lock. `--classroom` serves the class copy from the instructor's machine: it runs nothing, every button answers with the command for the student's own terminal, it refuses portal details, and only `/api/answer` needs the key.
+- `klab/web.py`: the lab site's pages and JSON API as a `LabSite` (request in, answer out), served by `lab.py ui` and, as the class copy, by the course's `serve.py` at `/labs/` (with the presenter key, and `course="/"` for the **Back to the course** button). It runs the same functions as the commands, under one lock. The class copy (`classroom=True`, or `lab.py ui --classroom` on its own) runs nothing: every button answers with the command for the student's own terminal, it refuses portal details, and only `/api/answer` needs the key. The page calls its API by relative paths, so it works at `/` and at `/labs/`.
 - `klab/ui/`: the site's pages: `index.html`, `app.js` (all of the page), `app.css`, `art.js` (a drawing per tile) and `tokens.css` (a copy of the course's colors, light and dark, Kentik and Infoblox).
-- `tests/`: `python3 -m unittest discover -s tests` (`test_site.py` covers the site)
+- `tests/`: `python3 -m unittest discover -s tests`, run from this folder (`test_site.py` covers the site; `test_course.py` checks that the course's copies of the tile drawings and tile text match, and skips outside the course repo)
 
 ## Rules
 
@@ -41,9 +43,9 @@ The hands-on labs for Brian's Kentik training course. The course app is `brianda
 
 ## Labs and the course
 
-The course app's lab steps quote these commands and the cases' answers (addresses, ports). If you change a lab's number, a command, or an address in `klab/site.py`, change the matching lesson in `kentik-training` (`public/js/lessons/d1-day-one.js`, `d2-day-two.js`) in the same piece of work.
+The course's lab steps quote these commands and the cases' answers (addresses, ports). If you change a lab's number, a command, or an address in `klab/site.py`, change the matching lesson (`../public/js/lessons/d1-day-one.js`, `d2-day-two.js`) in the same piece of work.
 
-Since Nov 20, 2026 the course's default plan (`two-day-labs`) doesn't run the labs on its own screens: it pauses at a lab break (`public/js/lessons/lab-breaks.js`) that names the lab's tile here, and the room opens it on the lab site. The break screens quote the tiles' labels and titles; change both together. The older plan, `two-day`, still has the labs inside the course.
+The course's default plan (`two-day-labs`) pauses at a lab break (`../public/js/lessons/lab-breaks.js`) with a button straight to the lab's page in `/labs/`. The breaks copy the tiles' text (`TILES`) and drawings (`../public/js/core/lab-art.js`); `tests/test_course.py` fails when they drift, so change them together. The older plan, `two-day`, still has the labs inside the course's own screens.
 
 ## Checking a change
 

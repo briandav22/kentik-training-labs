@@ -118,7 +118,8 @@
     }
     let r;
     try {
-      r = await fetch(path, opts);
+      // Relative to the page, so the site works at the root (lab.py ui) and inside the course at /labs/ (serve.py).
+      r = await fetch(path.replace(/^\//, ''), opts);
     } catch (e) {
       if (!S.offline) { S.offline = true; renderTop(); }
       throw new Error('The lab site stopped answering. Is python3 lab.py ui still running in a terminal?');
@@ -182,8 +183,13 @@
     if (!st) return;
     const toggle = $('.foot-toggle');
     if (toggle) toggle.hidden = !!st.classroom && !KEY;
+    const back = $('#btnCourse');                 // inside the course (serve.py), a way back to it
+    if (back) {
+      back.hidden = !st.course;
+      if (st.course) back.setAttribute('href', st.course);
+    }
     if (st.classroom) {
-      el.append(pill('lab', 'Class copy', null, 'Each lab’s commands run in your own lab host’s terminal'));
+      el.append(pill('lab', 'In class', null, 'Each lab’s commands run in your own lab host’s terminal'));
       if (KEY) el.append(pill('warn', 'Instructor link', null, 'This link shows the answers: keep it off the projector'));
       return;
     }
@@ -272,7 +278,7 @@
     const st = S.status || {};
     const out = [];
     if (st.classroom) {
-      out.push(notice('lab', [h('b', null, 'The class copy. '), 'Read each lab here, ask the customer and take hints. '
+      out.push(notice('lab', [h('b', null, 'In class. '), 'Read each lab here, ask the customer and take hints. '
         + 'Its commands run in your own lab host’s terminal: each one has a Copy button.']));
       out.push(notice('', [h('b', null, 'Your portal. '), 'Save your own Kentik email and API token on your lab host, in its terminal: ',
         h('code', null, 'python3 lab.py portal set')], h('a', { class: 'btn small', href: '#/portal' }, 'How')));
