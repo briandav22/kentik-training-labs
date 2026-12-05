@@ -9,7 +9,7 @@ import sys
 import time
 from typing import Dict, List, Optional
 
-from . import labs, netflow, site, snmp, state, system, traffic
+from . import labs, netflow, site, sites, snmp, state, system, traffic
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -37,6 +37,10 @@ def _ticket(n: int) -> None:
     print("  From: %s\n" % labs.CUSTOMER)
     for line in lab["ticket"]:
         print("    " + line)
+    where = next((s for s in sites.SITES if s["lab"] == n), None)
+    if where:
+        print("\n  In your portal this is the site %s (%s, %s).\n  What happens there started again just now, "
+              "and comes back every half hour." % (where["name"], where["device"], where["ip"]))
     print("\n  Ask the customer:   python3 lab.py ask")
     print("  Stuck?              python3 lab.py hint")
     print("  Think it's fixed?   sudo python3 lab.py check\n")
@@ -50,23 +54,46 @@ def cmd_up(args) -> int:
         print("Couldn't add the devices' addresses to loopback:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 1
     if _pid():
-        print("The lab is already running. See: python3 lab.py status")
+        print("The lab network is already running. See: python3 lab.py status")
+    else:
+        os.makedirs(state.home(), exist_ok=True)
+        if not os.path.exists(state.path("state.json")):
+            state.save(state.baseline())
+        log = open(state.path("sender.log"), "a")
+        p = subprocess.Popen([sys.executable, "-m", "klab.engine"], cwd=ROOT, stdout=log, stderr=log,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
+        with open(state.path("sender.pid"), "w") as f:
+            f.write(str(p.pid))
+        time.sleep(1.2)
+        if p.poll() is not None:
+            print("The sender stopped straight away. See %s" % state.path("sender.log"), file=sys.stderr)
+            return 1
+        print("The lab network is up: %d devices in %d sites are sending flow."
+              % (len(sites.devices()), len(sites.site_names())))
+    if args.no_portal:
         return 0
-    os.makedirs(state.home(), exist_ok=True)
-    if not os.path.exists(state.path("state.json")):
-        state.save(state.baseline())
-    log = open(state.path("sender.log"), "a")
-    p = subprocess.Popen([sys.executable, "-m", "klab.engine"], cwd=ROOT, stdout=log, stderr=log,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
-    with open(state.path("sender.pid"), "w") as f:
-        f.write(str(p.pid))
-    time.sleep(1.2)
-    if p.poll() is not None:
-        print("The sender stopped straight away. See %s" % state.path("sender.log"), file=sys.stderr)
+    from . import onboard, portal
+    cfg = portal.load()
+    if not (cfg["email"] and cfg["token"]):
+        print("\nNext, add them to your portal. Save your portal's details, then run this again:\n"
+              "  python3 lab.py portal set\n  sudo python3 lab.py up")
+        return 0
+    print()
+    if not onboard.onboard(cfg):
+        print("\nThe lab network runs anyway. When that's fixed:  python3 lab.py onboard")
         return 1
-    print("The lab network is up: %d devices are sending flow." % len(site.DEVICES))
-    print("Next:  sudo python3 lab.py start 1")
+    print("\nA new portal takes 15 to 20 minutes to show the devices' traffic. Meanwhile:  python3 lab.py status")
     return 0
+
+
+def cmd_onboard(args) -> int:
+    """Add the labs' sites and devices to your portal (only what's missing), or show what would be sent."""
+    from . import onboard, portal
+    cfg = portal.load()
+    if args.dry_run:
+        onboard.dry_run(cfg)
+        return 0
+    return 0 if onboard.onboard(cfg, update=args.update) else 1
 
 
 def cmd_down(args) -> int:
@@ -108,6 +135,7 @@ def cmd_start(args) -> int:
     old = state.load()
     st = state.baseline()
     st["collector"], st["bind"] = old.get("collector", "127.0.0.1"), old.get("bind", True)
+    st["sites"] = dict(old.get("sites") or {})           # the sites keep their clocks whatever the lab
     st["lab"] = args.lab
     if args.lab:
         labs.LABS[args.lab]["fault"](st)
@@ -275,11 +303,28 @@ def _age(secs: float) -> str:
     return "%dh %02dm" % (secs // 3600, secs % 3600 // 60) if secs >= 3600 else "%dm %02ds" % (secs // 60, secs % 60)
 
 
+def _sites_lines(st: Dict, now: float) -> List[str]:
+    """Each site, its router, and whether its trouble is on. Never what the trouble is."""
+    out = ["Sites:       each one's trouble comes back every half hour, for ten minutes"]
+    out.append("  %-14s %-14s %-10s %s" % (sites.LAB_SITE, "", "", "edge-rtr-01, core-sw-01, branch-rtr-01: the labs"))
+    for s in sites.SITES:
+        on = sites.active(s, st.get("sites"), now)
+        left = sites.next_change(s, st.get("sites"), now) - now
+        out.append("  %-14s %-14s %-10s %s" % (s["name"], s["device"], s["ip"],
+                                             "trouble now, %s left" % _age(left) if on else
+                                             "quiet, trouble again in %s" % _age(left)))
+    return out
+
+
 def cmd_status(args) -> int:
     st, stats, pid = state.load(), state.read_json("stats.json"), _pid()
     n = st["lab"]
+    now = time.time()
     print("Lab network: %s" % ("running" if pid else "stopped  (sudo python3 lab.py up)"))
     print("Open lab:    %s" % ("%d, %s" % (n, labs.LABS[n]["title"]) if n else "none"))
+    if pid:
+        for line in _sites_lines(st, now):
+            print(line)
     if pid and stats:
         print("Sending for: %s" % _age(stats["updated"] - stats["since"]))
         for d, s in stats["devices"].items():
@@ -292,12 +337,20 @@ def cmd_status(args) -> int:
         print("  firewall rule     %s" % ("present" if system.firewall_present(int(st["port"])) else "absent"))
         sc = st.get("scenario")
         if sc:
-            now = time.time()
             when = ("starts in %s" % _age(sc["start"] - now) if now < sc["start"]
                     else "running, %s left" % _age(sc["end"] - now) if now < sc["end"] else "finished")
             print("  case traffic      %s (%s)" % (sc["name"], when))
         print("  snmp for the lab  %s" % ("on" if st.get("snmp") else "off"))
         print("  listening on %d  %s" % (st["port"], "yes" if system.listening(int(st["port"])) else "no"))
+        for s in sites.SITES:
+            print("  %-14s %s" % (s["name"], s["answer"]))
+        snmp_st = stats.get("snmp") or {}
+        if snmp_st:
+            print("  made-up SNMP      %d of %d devices answer, community %s%s"
+                  % (len(snmp_st.get("answering", [])), len(sites.devices()), "public",
+                     "; " + "; ".join(snmp_st["problems"]) if snmp_st.get("problems") else ""))
+        if stats.get("events"):
+            print("  syslog and traps  %(syslog)d syslog lines, %(traps)d traps sent" % stats["events"])
         for d, s in (stats.get("devices") or {}).items():
             print("  %-14s true %.2f Mbps, exported %.2f Mbps" % (d, s["true_bps"] / 1e6, s["sent_bps"] / 1e6))
     return 0
@@ -364,21 +417,34 @@ def cmd_portal(args) -> int:
             token = getpass.getpass("Your API token (it won't show as you type%s): "
                                     % (". Enter keeps the saved one" if cfg["token"] else ""))
             region = input("Your portal's region, us or eu [%s]: " % cfg["region"]).strip()
+            print("For NMS, optional (Enter skips): your Universal Agent's ID, and the name of an SNMP credential you "
+                  "made in the portal (SNMP v2c, community public).")
+            agent = input("  Agent ID%s: " % (" [%s]" % cfg["agent"] if cfg["agent"] else "")).strip()
+            cred = input("  SNMP credential name%s: " % (" [%s]" % cfg["credential"] if cfg["credential"] else "")).strip()
         except (EOFError, KeyboardInterrupt):
             print("\nNothing saved.")
             return 1
-        problem = portal.save(email or cfg["email"], token, region or cfg["region"])
+        problem = portal.save(email or cfg["email"], token, region or cfg["region"],
+                              agent or cfg["agent"], cred or cfg["credential"])
         if problem:
             print(problem, file=sys.stderr)
             return 1
         print("Saved in %s, readable only by you." % portal.env_path())
+        rc = portal.shell_file()
+        if rc:
+            print("Every new terminal now has them as KENTIK_EMAIL and KENTIK_API_TOKEN (%s reads the file).\n"
+                  "In this terminal, run:  source %s" % (rc, portal.env_path()))
     cfg = portal.load()
     pub = portal.public(cfg)
     if not pub["connected"]:
-        print("No portal details saved on this host yet. Add yours:  python3 lab.py portal set")
+        print("No portal details on this host yet. Add yours:  python3 lab.py portal set")
         return 1
     print("Email:   %s\nRegion:  %s\nToken:   saved%s" % (pub["email"], pub["region"].upper(),
                                                          ", ends " + pub["token_end"] if pub["token_end"] else ""))
+    print("NMS:     %s" % ("agent %s, SNMP credential %r" % (pub["agent"], pub["credential"]) if pub["nms"]
+                           else "not set up (optional: an agent ID and an SNMP credential's name)"))
+    if pub["from_env"]:
+        print("From your environment: %s" % ", ".join(pub["from_env"]))
     r = portal.test(cfg)
     print(r["message"])
     return 0 if r["ok"] else 1
@@ -387,7 +453,9 @@ def cmd_portal(args) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(prog="lab.py", description="Kentik training labs: a made-up network on this host.")
     sub = p.add_subparsers(dest="cmd")
-    sub.add_parser("up", help="start the lab network (sudo)").set_defaults(fn=cmd_up)
+    s = sub.add_parser("up", help="start the lab network and add it to your portal (sudo)")
+    s.add_argument("--no-portal", action="store_true", help="start it, but don't add anything to your portal")
+    s.set_defaults(fn=cmd_up)
     sub.add_parser("down", help="stop it and clean up this host (sudo)").set_defaults(fn=cmd_down)
     s = sub.add_parser("status", help="is it running, and which lab is open")
     s.add_argument("--reveal", action="store_true", help="instructor: show what is really going on")
@@ -423,6 +491,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--key", help="the key in the link (default: a new one each time)")
     s.add_argument("--open", action="store_true", help="open it in this host's browser")
     s.set_defaults(fn=cmd_ui)
+    s = sub.add_parser("onboard", help="add the labs' sites and devices to your portal (only what's missing)")
+    s.add_argument("--dry-run", action="store_true", help="print what would be sent; call nothing")
+    s.add_argument("--update", action="store_true",
+                   help="also set the labs' devices back to how the labs add them (undoes lab fixes made in the portal)")
+    s.set_defaults(fn=cmd_onboard)
     s = sub.add_parser("portal", help="your Kentik portal's email and API token for the labs: portal, portal set, portal forget")
     s.add_argument("action", nargs="?", choices=["show", "set", "forget"], default="show")
     s.set_defaults(fn=cmd_portal)

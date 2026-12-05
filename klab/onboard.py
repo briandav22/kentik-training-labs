@@ -1,0 +1,319 @@
+"""Add the labs' sites and devices to your portal through the Kentik API.
+
+`sudo python3 lab.py up` runs this once it finds your portal details (`python3 lab.py portal set`, or KENTIK_EMAIL
+and KENTIK_API_TOKEN in the environment); `python3 lab.py onboard` runs it on its own, and `--dry-run` prints what
+it would send without calling anything. It only adds: a site or device your portal already has, by name, is left
+as it is, so running it again is safe, and nothing is ever removed. `--update` sets the labs' devices back to how
+the labs add them (and adds NMS to them), which undoes any lab fix made to them in the portal.
+
+Ported from Brian's vxlanlab (vxlanlab/kentik.py and its `kentik onboard`), which he ran against a real portal:
+Site API v202509, Device API v202504beta2. Kentik's batch calls answer 200 even when some devices fail, so each
+failure is retried alone to get Kentik's reason, and the device list is read back to check. HTTP 429 is retried
+with backoff.
+
+Sites: "Lab network" for the labs' own three devices, then one per use case (sites.SITES).
+Devices: all seven, each in its site, sending flow from its loopback address, sample rate 1 (the labs send every
+flow). With a Universal Agent ID and the name of an SNMP credential in the portal (SNMP v2c, community public),
+each device also gets NMS polling of that same address, through that agent.
+
+Not yet run against a trial portal from kentik.com/get-started. Kentik SE team: confirm the plan lookup (API v5
+/plans), the site types, and whether device names may have hyphens (if a portal refuses one, the device is added
+with underscores instead: edge_rtr_01).
+"""
+import json
+import os
+import ssl
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import portal, sites
+
+GRPC = {"us": "https://grpc.api.kentik.com", "eu": "https://grpc.api.kentik.eu"}
+DEVICE_PATH = "/device/v202504beta2/device"
+SITE_PATH = "/site/v202509/sites"
+DATA_CENTER, BRANCH = "SITE_TYPE_DATA_CENTER", "SITE_TYPE_BRANCH"
+SITE_TYPE = {"slow": BRANCH, "dns": BRANCH, "web": DATA_CENTER, "branch": BRANCH}   # the lab network: data center
+PAUSE = 0.5                 # seconds between calls, well inside the API's rate limits
+LOTS = 1000000              # a plan that doesn't say how many devices it takes
+
+
+class KentikError(Exception):
+    def __init__(self, msg: str, code: int = 0):
+        Exception.__init__(self, msg)
+        self.code = code
+
+
+def _retry_after(value: Optional[str], attempt: int) -> float:
+    try:
+        return min(30.0, max(1.0, float(value)))
+    except (TypeError, ValueError):
+        return min(30.0, 2.0 ** attempt)
+
+
+class Client(object):
+    """The calls the labs make. The token goes in a header and nowhere else: never in a message or a log."""
+
+    def __init__(self, cfg: Dict[str, str], sleep: Callable = time.sleep, retries: int = 6):
+        region = cfg.get("region", "us")
+        self.grpc = (os.environ.get("KLAB_GRPC_BASE") or GRPC.get(region, GRPC["us"])).rstrip("/")
+        self.v5 = portal.base(cfg).rstrip("/")
+        self.headers = {"X-CH-Auth-Email": cfg.get("email", ""), "X-CH-Auth-API-Token": cfg.get("token", ""),
+                        "Content-Type": "application/json", "Accept": "application/json",
+                        "User-Agent": "kentik-training-labs"}
+        self.sleep, self.retries = sleep, retries
+        self.calls = 0
+
+    def _call(self, method: str, url: str, body: Optional[Dict] = None) -> Dict:
+        data = json.dumps(body).encode() if body is not None else None
+        where = urllib.parse.urlsplit(url).path
+        for attempt in range(self.retries + 1):
+            if self.calls:
+                self.sleep(PAUSE)
+            self.calls += 1
+            req = urllib.request.Request(url, data=data, method=method, headers=self.headers)
+            try:
+                with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context()) as r:
+                    raw = r.read().decode("utf-8", "replace")
+                return json.loads(raw) if raw.strip() else {}
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and attempt < self.retries:
+                    self.sleep(_retry_after(e.headers.get("Retry-After"), attempt))
+                    continue
+                detail = " ".join(e.read().decode("utf-8", "replace").split())[:300]
+                raise KentikError("%s %s answered HTTP %d%s" % (method, where, e.code, ": " + detail if detail else ""),
+                                  e.code)
+            except ValueError:
+                raise KentikError("%s %s answered with something that isn't JSON" % (method, where))
+            except (urllib.error.URLError, OSError) as e:
+                raise KentikError("couldn't reach %s (%s). Can this host reach the internet over HTTPS?"
+                                  % (urllib.parse.urlsplit(url).netloc, getattr(e, "reason", e)))
+        raise KentikError("%s %s: still too many requests after %d tries" % (method, where, self.retries + 1), 429)
+
+    def plans(self) -> List[Dict]:
+        return self._call("GET", self.v5 + "/plans").get("plans") or []
+
+    def sites(self) -> List[Dict]:
+        return self._call("GET", self.grpc + SITE_PATH).get("sites") or []
+
+    def create_site(self, site: Dict) -> Dict:
+        return self._call("POST", self.grpc + SITE_PATH, {"site": site}).get("site") or {}
+
+    def devices(self) -> Dict[str, str]:
+        """Device name -> id, for every device in the portal."""
+        resp = self._call("GET", self.grpc + DEVICE_PATH + "?" + urllib.parse.urlencode({"view": "DEVICE_VIEW_BASIC"}))
+        return {d["deviceName"]: str(d.get("id", "")) for d in resp.get("devices") or [] if d.get("deviceName")}
+
+    def batch_create(self, devices: List[Dict]) -> Dict:
+        return self._call("POST", self.grpc + DEVICE_PATH + "/batch_create", {"devices": devices})
+
+    def batch_update(self, devices: List[Dict]) -> Dict:
+        return self._call("PUT", self.grpc + DEVICE_PATH + "/batch_update", {"devices": devices})
+
+    def create(self, device: Dict) -> Dict:
+        """One device. Unlike batch_create, a failure comes back as an HTTP error with Kentik's reason."""
+        return self._call("POST", self.grpc + DEVICE_PATH, {"device": device})
+
+    def update(self, device: Dict) -> Dict:
+        return self._call("PUT", self.grpc + DEVICE_PATH + "/" + urllib.parse.quote(device["id"]), {"device": device})
+
+
+# ------------------------------------------------------------------ what to send
+
+def pick_plan(plans: List[Dict]) -> Tuple[Optional[int], str]:
+    """The active plan with the most room for devices -> (id, how to say it), or (None, why not)."""
+    best = None
+    for p in plans:
+        if not isinstance(p, dict) or p.get("id") is None or p.get("active") is False:
+            continue
+        cap = p.get("max_devices")
+        room = int(cap) - len(p.get("devices") or []) if str(cap).isdigit() else LOTS
+        if best is None or room > best[0]:
+            best = (room, p)
+    if best is None:
+        return None, "your portal shows no active plan"
+    room, p = best
+    return int(p["id"]), "%s (id %s%s)" % (p.get("name") or "your plan", p["id"],
+                                          ", room for %d more devices" % room if room < LOTS else "")
+
+
+def nms(cfg: Dict[str, str]) -> bool:
+    return bool(cfg.get("agent") and cfg.get("credential"))
+
+
+def new_site(s_id: Optional[str], name: str) -> Dict:
+    return {"title": name, "type": SITE_TYPE.get(s_id, DATA_CENTER)}
+
+
+def build_devices(cfg: Dict[str, str], plan_id, site_ids: Dict[str, object]) -> List[Dict]:
+    """The seven devices, as the Device API takes them, without ids."""
+    out = []
+    for name, d in sites.devices().items():
+        dev = {"deviceName": name,
+               "deviceSubtype": "router",
+               "deviceDescription": "Kentik training labs: %s" % d["site"],
+               "sendingIps": [d["ip"]],
+               "deviceSampleRate": 1,
+               "deviceBgpType": "none",
+               "deviceBgpFlowspec": False,
+               "minimizeSnmp": False,          # required for routers on create
+               "planId": plan_id,
+               "siteId": site_ids.get(d["site"])}
+        if nms(cfg):
+            dev["nms"] = {"agentId": str(cfg["agent"]), "ipAddress": d["ip"],
+                          "snmp": {"credentialName": cfg["credential"], "port": 161}}
+        out.append(dev)
+    return out
+
+
+def failures(resp: Dict, sent: List[Dict], key: str) -> List[Dict]:
+    """The devices a batch call didn't apply. Kentik lists failures in failedDevices (names for create, ids for
+    update) and only the devices that worked under devices; anything sent that is in neither failed too."""
+    done = {str(d.get(key)) for d in resp.get("devices") or []}
+    failed = {str(x) for x in resp.get("failedDevices") or []}
+    return [d for d in sent if str(d[key]) in failed or str(d[key]) not in done]
+
+
+def _find(names: Dict[str, str], name: str) -> Optional[str]:
+    """The portal's name for one of the labs' devices: as the labs name it, or with underscores."""
+    for have in names:
+        if portal.same(have) == portal.same(name):
+            return have
+    return None
+
+
+# ------------------------------------------------------------------ the two commands
+
+def dry_run(cfg: Dict[str, str], say: Callable = print) -> None:
+    """What onboarding would send. Calls nothing."""
+    plan = int(cfg["plan"]) if str(cfg.get("plan", "")).isdigit() else "(your portal's plan, found when it runs)"
+    say("# Sites, added unless your portal has one with the same name: POST %s" % SITE_PATH)
+    for s_id, name in [(None, sites.LAB_SITE)] + [(s["id"], s["name"]) for s in sites.SITES]:
+        say(json.dumps({"site": new_site(s_id, name)}))
+    say("# Devices, added unless your portal has one with the same name: POST %s/batch_create" % DEVICE_PATH)
+    ids = {n: "(the id of site %s)" % n for n in sites.site_names()}
+    say(json.dumps({"devices": build_devices(cfg, plan, ids)}, indent=1))
+    if not nms(cfg):
+        say("# No NMS block: that needs your Universal Agent's ID and an SNMP credential's name (lab.py portal set).")
+
+
+def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
+            client: Optional[Client] = None) -> bool:
+    """Add what's missing, then check. Returns True when all five sites and seven devices are in the portal."""
+    if not (cfg.get("email") and cfg.get("token")):
+        say("No portal details on this host yet. Add yours:  python3 lab.py portal set")
+        return False
+    c = client or Client(cfg)
+    say("Adding the labs to your portal (%s, %s):" % (cfg["email"], cfg.get("region", "us").upper()))
+    try:
+        if str(cfg.get("plan", "")).isdigit():
+            plan, how = int(cfg["plan"]), "id %s, from KENTIK_PLAN_ID" % cfg["plan"]
+        else:
+            plan, how = pick_plan(c.plans())
+            if plan is None:
+                say("  Can't add devices: %s. Set KENTIK_PLAN_ID to the plan's id and try again." % how)
+                return False
+        say("  Plan:    %s" % how)
+        site_ids = _sites(c, say)
+        devices = build_devices(cfg, plan, site_ids)
+        names = _devices(c, devices, update, say)
+        have = c.devices()
+        sites_now = {s.get("title") for s in c.sites()}
+    except KentikError as e:
+        say("  Stopped: %s" % e)
+        if e.code in (401, 403):
+            say("  Kentik didn't accept your email and API token, or the token can't make changes. "
+                "Check them with: python3 lab.py portal")
+        return False
+    missing = [d["deviceName"] for d in devices if not _find(have, d["deviceName"])]
+    missing_sites = [n for n in sites.site_names() if n not in sites_now]
+    if missing or missing_sites:
+        say("  Not in your portal yet: %s" % ", ".join(missing_sites + missing))
+        return False
+    renamed = [names[n] for n in names if names[n] != n]
+    if renamed:
+        say("  Your portal didn't take hyphens in device names, so the labs used underscores: %s."
+            % ", ".join(renamed))
+    if nms(cfg):
+        say("  NMS:     each device is polled at its own address by agent %s, with the SNMP credential %r."
+            % (cfg["agent"], cfg["credential"]))
+    else:
+        say("  NMS:     not set up. Flow works without it. To add it, see python3 lab.py portal set.")
+    say("  Checked: all %d devices and %d sites are in your portal." % (len(devices), len(sites.site_names())))
+    return True
+
+
+def _sites(c: Client, say: Callable) -> Dict[str, object]:
+    """Site name -> id, adding the missing ones. A portal that refuses the branch type gets a data center."""
+    have = {s.get("title"): s.get("id") for s in c.sites()}
+    added = []
+    for s_id, name in [(None, sites.LAB_SITE)] + [(s["id"], s["name"]) for s in sites.SITES]:
+        if have.get(name) is not None:
+            continue
+        body = new_site(s_id, name)
+        try:
+            made = c.create_site(body)
+        except KentikError as e:
+            if e.code != 400 or body["type"] == DATA_CENTER:
+                raise
+            made = c.create_site(dict(body, type=DATA_CENTER))
+        if made.get("id") is None:
+            raise KentikError("adding the site %r returned no id" % name)
+        have[name] = made["id"]
+        added.append(name)
+    there = [n for n in sites.site_names() if n not in added]
+    say("  Sites:   %s" % "; ".join(x for x in ("added " + ", ".join(added) if added else "",
+                                               "already there: " + ", ".join(there) if there else "") if x))
+    return have
+
+
+def _devices(c: Client, devices: List[Dict], update: bool, say: Callable) -> Dict[str, str]:
+    """Add the missing devices (and with update, set the others back). Returns lab name -> the portal's name."""
+    existing = c.devices()
+    names, create, change = {}, [], []
+    for d in devices:
+        have = _find(existing, d["deviceName"])
+        if have:
+            names[d["deviceName"]] = have
+            if update:
+                change.append(dict(d, deviceName=have, id=existing[have]))
+        else:
+            create.append(d)
+    if create:
+        resp = c.batch_create(create)
+        failed = failures(resp, create, "deviceName")
+        for d in create:
+            if d not in failed:
+                names[d["deviceName"]] = d["deviceName"]
+        for d in failed:
+            names[d["deviceName"]] = _one(c.create, d)
+    if change:
+        resp = c.batch_update(change)
+        for d in failures(resp, change, "id"):
+            c.update(d)
+    there = [n for n in names if n not in [d["deviceName"] for d in create]]
+    say("  Devices: %s" % "; ".join(x for x in (
+        "added " + ", ".join(names[d["deviceName"]] for d in create) if create else "",
+        ("set back to the labs' settings: " if update else "already there: ") + ", ".join(names[n] for n in there)
+        if there else "") if x))
+    return names
+
+
+def _one(send: Callable, dev: Dict) -> str:
+    """Retry one device alone, for Kentik's reason. A name with hyphens that fails gets one more try with
+    underscores. Returns the name it was added under; raises with the reason when it can't be added."""
+    try:
+        send(dev)
+        return dev["deviceName"]
+    except KentikError as e:
+        if e.code != 400 or "-" not in dev["deviceName"]:
+            raise KentikError("couldn't add %s: %s" % (dev["deviceName"], e), e.code)
+        first = e
+    alt = dev["deviceName"].replace("-", "_")
+    try:
+        send(dict(dev, deviceName=alt))
+    except KentikError:
+        raise KentikError("couldn't add %s: %s" % (dev["deviceName"], first), first.code)
+    return alt

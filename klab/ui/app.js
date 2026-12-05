@@ -444,7 +444,7 @@
     const card = h('section', { class: 'card run', id: 'run' }, h('h3', null, 'Run it in your lab host’s terminal'));
     if (l.engine == null) {
       card.append(h('p', { class: 'muted' }, hasCmds(l)
-        ? 'No lab network for this one: run the commands in its steps, in your host’s terminal.'
+        ? 'Run the commands in its steps, in your host’s terminal.'
         : 'Nothing to run on your host for this one: it all happens in your portal. Follow the steps.'));
       return card;
     }
@@ -469,7 +469,7 @@
     card.append(h('h3', null, 'Run it on this host'));
     if (l.engine == null) {
       card.append(h('p', { class: 'muted' }, hasCmds(l)
-        ? 'Nothing to launch for this one: run the commands in its steps, in a terminal on this host.'
+        ? 'Nothing to launch from this page: run the commands in its steps, in a terminal on this host.'
         : 'Nothing to launch for this one: it all happens in your portal. Follow the steps.'));
       return card;
     }

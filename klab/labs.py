@@ -3,9 +3,10 @@
 A lab is a ticket, what the customer says when asked, what is really going on (the fault), hints, and a check.
 Nothing a student can print without asking for a hint may give the fault away: not the ticket, not `status`.
 """
+import time
 from typing import Callable, Dict, List, Tuple
 
-from . import site, snmp, system
+from . import site, sites, snmp, system
 
 CUSTOMER = "Maya, network lead at the customer"
 
@@ -55,9 +56,22 @@ def _check_1(st: Dict) -> Tuple[bool, List[str]]:
     if not system.listening(st["port"]):
         return False, ["Nothing on this host is listening on UDP %d. Is the Universal Agent installed and running?"
                        % st["port"]]
-    return True, ["Flow is reaching the agent's port on this host.",
-                  "The rest is in Kentik: has every device been added, each with the address it sends from?",
-                  "You're done when all three devices show traffic in the portal."]
+    from . import portal
+    cfg = portal.load()
+    if not (cfg["email"] and cfg["token"]):
+        return True, ["Flow is reaching the agent's port on this host.",
+                      "Your portal details aren't on this host, so look in the portal yourself:",
+                      "you're done when you can show which site each device is in, and one site's traffic on its own."]
+    r = portal.test(cfg)
+    if not r["ok"]:
+        return False, [r["message"]]
+    ours = {portal.same(n) for n in sites.devices()}
+    found = {portal.same(n) for n in r.get("devices", [])} & ours
+    if len(found) < len(ours):
+        return False, ["%d of the %d lab devices are in your portal. Add the rest:  python3 lab.py onboard"
+                       % (len(found), len(ours))]
+    return True, ["All %d lab devices are in your portal, and flow is reaching the agent." % len(ours),
+                  "You're done when you can show which site each device is in, and one site's traffic on its own."]
 
 
 def _check_2(st: Dict) -> Tuple[bool, List[str]]:
@@ -87,25 +101,28 @@ def _check_5(st: Dict) -> Tuple[bool, List[str]]:
 
 
 LABS = {
-    1: {"title": "First flows",
-        "ticket": ["We installed the Universal Agent on this host like you asked, and our three devices have been",
-                   "sending flow to it since this morning. But there's nothing in Kentik.",
-                   "What do you need from us to get them showing up?"],
-        "fault": _healthy, "answers": {}, "check": _check_1,
-        "hints": ["Kentik only accepts flow from devices it knows. What does it need to know about each one?",
-                  "Ask the customer which devices there are and which address each sends from: lab.py ask",
-                  "Add each device in the portal with its name and its sending IP. The agent forwards flow only "
-                  "for sending IPs that match a device."]},
+    1: {"title": "First look",
+        "ticket": ["Your setup script says it added our network to your Kentik portal. Before we look at any problem,",
+                   "show me around. What's in there, how is it organized, and how would I see just one site's traffic?"],
+        "fault": _healthy,
+        "answers": {"devices": "Whatever your script added. Our three are in the site called Lab network; the other "
+                               "four sites have one router each."},
+        "check": _check_1,
+        "hints": ["Start from what the script added: which devices, and which site each one is in. lab.py status "
+                  "lists them too.",
+                  "In Data Explorer, show the last hour grouped by site, then by device.",
+                  "Filter on one site: everything you see is that site's. The site isn't in the flow record; Kentik "
+                  "adds it from the device."]},
     2: {"title": "Still nothing",
-        "ticket": ["A second site. Same story: agent installed, devices added in Kentik with the right addresses,",
-                   "our engineer says flow export is configured. Kentik shows no traffic from any of them.",
-                   "Can you find out why?"],
+        "ticket": ["Our engineer rebuilt flow export on our three devices last night. They're still in Kentik with the",
+                   "right addresses, but since then Kentik shows no traffic from any of them. Can you find out why?"],
         "fault": _wrong_port,
         "answers": {"port": "The default, I assume. Our engineer built it from an old template and he's out today.",
-                    "changes": "It's a brand new setup. Nothing has ever worked."},
+                    "changes": "Only the rebuild last night. Nothing has worked since."},
         "check": _check_2,
         "hints": ["Don't take anyone's word for it. Is flow arriving at this host at all? You can look.",
-                  "sudo tcpdump -i lo -n udp    Look at where the packets are going, not only where they're from.",
+                  "sudo tcpdump -i lo -n udp    The four sites' routers (10.11 to 10.14) send here too. Look at "
+                  "where the lab network's packets go, not only where they're from.",
                   "The devices send to a different port from the one the agent listens on. Either side can change: "
                   "ask the customer (lab.py tell port <number>), or have the agent listen on their port too."]},
     3: {"title": "One device missing",
@@ -115,12 +132,12 @@ LABS = {
         "answers": {"changes": "We swapped edge-rtr-01's hardware last night and loaded its config again."},
         "check": _check_3,
         "hints": ["The other two work, so the agent and the port are fine. What is different about this device?",
-                  "sudo tcpdump -i lo -n udp port %d    Compare each packet's source address with what the "
-                  "customer told you." % site.AGENT_PORT,
+                  "sudo tcpdump -i lo -n udp port %d    Leave out the four sites' routers (10.11 to 10.14) and "
+                  "compare each source address with what the customer told you." % site.AGENT_PORT,
                   "edge-rtr-01 exports from an interface address, not its Loopback0. Fix it at the customer "
                   "(lab.py tell source edge-rtr-01 loopback) or change the device's sending IP in Kentik."]},
     4: {"title": "It was working yesterday",
-        "ticket": ["Everything was fine yesterday. This morning Kentik shows no new flow from any device.",
+        "ticket": ["Everything was fine yesterday. This morning Kentik shows no new flow from any of our three devices.",
                    "Our network team swears nothing changed on the routers."],
         "fault": _firewall,
         "answers": {"changes": "The server team hardened this Linux host last night. They said it was routine.",
@@ -150,6 +167,14 @@ def _case(name: str) -> Callable[[Dict], None]:
     return fault
 
 
+def _site_now(site_id: str) -> Callable[[Dict], None]:
+    """A case that lives on a site: its trouble runs on the clock anyway; opening the lab starts it again now."""
+    def fault(st: Dict) -> None:
+        st["sites"] = dict(st.get("sites") or {})
+        st["sites"][site_id] = time.time()
+    return fault
+
+
 def _snmp_on(st: Dict) -> None:
     st["snmp"] = True
 
@@ -171,23 +196,24 @@ _CASE_HINTS = ["Start from the total and split it: group by one thing at a time 
 
 LABS.update({
     6: {"title": "The internet is crawling",
-        "ticket": ["Phones have been ringing for ten minutes. Video calls drop and pages take forever to load,",
-                   "at HQ and at the branch. The ISP says their side looks fine. Is it them, or us?"],
-        "fault": _case("storm"), "answers": {"changes": "Nothing on the network. It started on the hour, if that helps."},
+        "ticket": ["Phones are ringing at one of our offices. Video calls drop and pages take forever to load, and",
+                   "it keeps coming back. The ISP says their side looks fine. Is it them, or us?"],
+        "fault": _site_now("slow"),
+        "answers": {"changes": "Nothing on the network. It seems to start on the hour and the half hour, if that helps."},
         "check": _check_case, "hints": _CASE_HINTS},
     7: {"title": "One DNS alert",
-        "ticket": ["Our DNS security service just flagged 10.1.20.77 for looking up a known bad domain,",
-                   "update-cdn[.]example, which resolves to 203.0.113.66. That's all the alert tells us.",
+        "ticket": ["Our DNS security service just flagged %s for looking up a known bad domain," % sites.TRAIL_LAPTOP,
+                   "%s, which resolves to %s. That's all the alert tells us." % (sites.BAD_DOMAIN, sites.BAD_HOST),
                    "What has that laptop been doing, since when, and did anything leave the network?"],
-        "fault": _case("trail"), "answers": {"changes": "Nothing we know of. The alert is the first we heard."},
+        "fault": _site_now("dns"), "answers": {"changes": "Nothing we know of. The alert is the first we heard."},
         "check": _check_case,
         "hints": ["An alert is one moment. Follow the one address backwards and forwards in time.",
                   "Filter to the laptop as the source and group by destination. Widen the time range to the whole day.",
                   "Look at what the laptop did inside the network just before its traffic to the outside grew."]},
     8: {"title": "Under attack",
-        "ticket": ["Our web server web-01 stopped answering a few minutes ago. The internet link is pinned at 100%",
+        "ticket": ["Our web server web-01 keeps going quiet. Each time, the internet link is pinned near 100%",
                    "and almost none of it looks like customers. Are we being attacked? Can you tell us what it is?"],
-        "fault": _case("flood"), "answers": {"changes": "Nothing. It came out of nowhere."},
+        "fault": _site_now("web"), "answers": {"changes": "Nothing. It comes out of nowhere, and goes again."},
         "check": _check_case,
         "hints": ["Look at what arrives from the internet, not what leaves. What is the top destination?",
                   "Filter to that destination. Group by protocol, then by source port. Count the sources.",
@@ -219,9 +245,18 @@ LABS.update({
                    "python3 lab.py snmp test <community>    No answer means the string is wrong. Ask what changed.",
                    "Use the community string that gets an answer when you add the host to NMS, polled at 127.0.0.1 "
                    "by your Universal Agent."]},
+    12: {"title": "The branch keeps cutting out",
+         "ticket": ["Branch users say the network drops for a minute, then everything crawls for a while, and then",
+                    "it's fine again. It has happened more than once today. What is going on?"],
+         "fault": _site_now("branch"), "answers": {"changes": "Nothing we changed. It comes and goes on its own."},
+         "check": _check_case,
+         "hints": ["Line up the times. When does the branch's traffic change, and what else happens at that moment?",
+                   "Group the branch's traffic by interface. Then look at its router in NMS, and at its syslog and "
+                   "traps, at the same times.",
+                   "Find which link stops, where the traffic goes meanwhile, and how big that other link is."]},
 })
 
-SCENARIO_LABS = {n for n, lab in LABS.items() if n in (6, 7, 8, 9, 10)}
+SCENARIO_LABS = {n for n, lab in LABS.items() if n in (6, 7, 8, 9, 10, 12)}
 
 
 def answer(lab: int, topic: str) -> str:

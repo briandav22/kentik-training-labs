@@ -3,97 +3,201 @@
 A first pass (Nov 20, 2026). Brian: "The crux is going to be API creds and emails, as a placeholder let's put
 that in the UI you build and figure it out later." So the site keeps the portal's email, API token and region
 on this host, can try them with one read-only call (the device list), and shows exactly what a reset would
-remove. It changes nothing in the portal yet: adding a lab's devices for you and removing what the labs added
-come next, once they have been tested against a real portal (PORTAL_WRITES). Until then the site says what to
-remove by hand, and does the host's part of a reset for real.
+remove.
+
+Dec 4, 2026: the details are environment variables too (Brian: "put their API Email + API token into the
+environment variables so they are all stored and ready to go"). `python3 lab.py portal set` writes them to
+~/.kentik.env as export lines and adds one line to ~/.bashrc that reads it, so every new terminal has
+KENTIK_EMAIL and KENTIK_API_TOKEN. Variables already in the environment win over the file; under plain sudo,
+which drops them, the file still works. `lab.py up` uses them to add the labs' devices and sites to the portal
+(onboard.py). The lab site's own buttons still change nothing in the portal (PORTAL_WRITES).
 
 The details live in ~/.kentik.env (of the user who ran sudo, if anyone did), readable only by that user, as
 Brian's other labs keep them. They never go in the repo, and the site never sends the token back to a page.
-Each student uses their own API token (Brian, Nov 21, 2026). On a host with only a terminal, `python3 lab.py
-portal set` saves them; the site's "Your portal" page does the same where a browser can reach the host.
+Each student uses their own API token (Brian, Nov 21, 2026).
 """
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
 import urllib.request
 from typing import Dict, List, Optional, Tuple
 
-from . import catalog, site, state
+from . import catalog, sites, state
 
-# Switched on once adding and removing devices through the API has been tested against a real portal.
+# The lab site's buttons (Set it up for me, the portal half of a reset). Off until tested against a real portal;
+# `lab.py up` and `lab.py onboard` add devices and sites from the terminal.
 PORTAL_WRITES = False
 
 REGIONS = {"us": "https://api.kentik.com/api/v5", "eu": "https://api.kentik.eu/api/v5"}
-KEYS = ("KENTIK_EMAIL", "KENTIK_API_TOKEN", "KENTIK_REGION")
+# variable -> field. The last three are optional: the Universal Agent that polls the devices and the name of the
+# SNMP credential it uses (both for NMS), and the plan the devices go on (found from the portal when unset).
+FIELDS = (("KENTIK_EMAIL", "email"), ("KENTIK_API_TOKEN", "token"), ("KENTIK_REGION", "region"),
+          ("KENTIK_AGENT_ID", "agent"), ("KENTIK_SNMP_CREDENTIAL", "credential"), ("KENTIK_PLAN_ID", "plan"))
+KEYS = tuple(k for k, _ in FIELDS)
+MARK = "# klab"
 
 
 def env_path() -> str:
     if os.environ.get("KLAB_PORTAL_FILE"):
         return os.environ["KLAB_PORTAL_FILE"]
+    return os.path.join(_home(), ".kentik.env")
+
+
+def _home() -> str:
     user = os.environ.get("SUDO_USER")
     if user:
         try:
             import pwd
-            return os.path.join(pwd.getpwnam(user).pw_dir, ".kentik.env")
+            return pwd.getpwnam(user).pw_dir
         except (ImportError, KeyError):
             pass
-    return os.path.expanduser("~/.kentik.env")
+    return os.path.expanduser("~")
 
 
-def load() -> Dict[str, str]:
-    """The portal details on this host: email, token and region ('' when unset)."""
-    out = {"email": "", "token": "", "region": "us"}
+def bashrc_path() -> Optional[str]:
+    """The shell file that reads ~/.kentik.env in every new terminal. None when the details live somewhere else
+    (KLAB_PORTAL_FILE, the tests) unless KLAB_BASHRC says where."""
+    if os.environ.get("KLAB_BASHRC"):
+        return os.environ["KLAB_BASHRC"]
+    if os.environ.get("KLAB_PORTAL_FILE"):
+        return None
+    return os.path.join(_home(), ".bashrc")
+
+
+def _key(line: str) -> str:
+    """The variable a line of the file sets, written with or without export."""
+    k = line.strip().partition("=")[0].strip()
+    return k[len("export "):].strip() if k.startswith("export ") else k
+
+
+def _from_file() -> Dict[str, str]:
+    out = {}
+    names = dict(FIELDS)
     try:
         with open(env_path()) as f:
             for line in f:
-                k, _, v = line.strip().partition("=")
-                v = v.strip().strip('"').strip("'")
-                if k == "KENTIK_EMAIL":
-                    out["email"] = v
-                elif k == "KENTIK_API_TOKEN":
-                    out["token"] = v
-                elif k == "KENTIK_REGION" and v.lower() in REGIONS:
-                    out["region"] = v.lower()
+                k = _key(line)
+                if k in names:
+                    out[names[k]] = line.partition("=")[2].strip().strip('"').strip("'")
     except OSError:
         pass
     return out
 
 
-def save(email: str, token: str, region: str) -> Optional[str]:
-    """Write the details, keeping any other lines in the file. Returns a problem, or None."""
+def load() -> Dict[str, str]:
+    """The portal details: email, token, region, agent, credential and plan ('' when unset, region us).
+    A variable in the environment wins over the same one in the file."""
+    out = {"email": "", "token": "", "region": "us", "agent": "", "credential": "", "plan": ""}
+    saved = _from_file()
+    for k, field in FIELDS:
+        v = os.environ.get(k, "").strip() or saved.get(field, "")
+        if field == "region":
+            if v.lower() in REGIONS:
+                out["region"] = v.lower()
+        elif v:
+            out[field] = v
+    return out
+
+
+def from_env() -> List[str]:
+    """Which details the environment set (the rest come from the file)."""
+    return [field for k, field in FIELDS if os.environ.get(k, "").strip()]
+
+
+_SAFE = re.compile(r"^[^\s'\"\\`$]*$")
+
+
+def save(email: str, token: str, region: str, agent: Optional[str] = None,
+         credential: Optional[str] = None) -> Optional[str]:
+    """Write the details as export lines, keeping any other lines in the file, and make every new terminal read
+    them. An empty token keeps the saved one; agent and credential stay as they are when None, and go when ''.
+    Returns a problem, or None."""
     email, token, region = email.strip(), token.strip(), (region or "us").strip().lower()
-    if "@" not in email or len(email) > 254:
+    if "@" not in email or len(email) > 254 or not _SAFE.match(email):
         return "That doesn't look like an email address."
     if region not in REGIONS:
         return "The region is US or EU."
-    if token and (len(token) > 200 or any(c.isspace() for c in token)):
+    if token and (len(token) > 200 or not _SAFE.match(token)):
         return "That doesn't look like an API token."
-    old = load()
-    token = token or old["token"]                    # an empty token field keeps the saved one
+    old = _from_file()
+    agent = old.get("agent", "") if agent is None else agent.strip()
+    credential = old.get("credential", "") if credential is None else credential.strip()
+    if agent and not re.match(r"^[A-Za-z0-9_-]{1,64}$", agent):
+        return "That doesn't look like an agent ID: copy it from the agent's page in your portal."
+    if credential and (len(credential) > 100 or "'" in credential or "\\" in credential):
+        return "That doesn't look like a credential name."
+    token = token or old.get("token", "")              # an empty token field keeps the saved one
     path = env_path()
     keep = []
     try:
         with open(path) as f:
-            keep = [line.rstrip("\n") for line in f if line.partition("=")[0].strip() not in KEYS]
+            keep = [line.rstrip("\n") for line in f if _key(line) not in KEYS]
     except OSError:
         pass
-    lines = keep + ["KENTIK_EMAIL=%s" % email, "KENTIK_API_TOKEN=%s" % token, "KENTIK_REGION=%s" % region]
+    values = [("KENTIK_EMAIL", email), ("KENTIK_API_TOKEN", token), ("KENTIK_REGION", region),
+              ("KENTIK_AGENT_ID", agent), ("KENTIK_SNMP_CREDENTIAL", credential),
+              ("KENTIK_PLAN_ID", old.get("plan", ""))]
+    lines = keep + ["export %s='%s'" % (k, v) for k, v in values if v]
     fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(path + ".tmp", path)
     os.chmod(path, 0o600)
     _give_to_sudo_user(path)
+    _shell(True)
     return None
 
 
+def _source_line() -> str:
+    path = env_path()
+    return "[ -f '%s' ] && . '%s'  %s" % (path, path, MARK)
+
+
+def _shell(on: bool) -> Optional[str]:
+    """Add (or remove) the one line in ~/.bashrc that reads the details in every new terminal. Returns the file
+    changed, or None."""
+    rc = bashrc_path()
+    if not rc or "'" in env_path():
+        return None
+    try:
+        with open(rc) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = None
+    kept = [ln for ln in (lines or []) if not (ln.rstrip().endswith(MARK) and "kentik.env" in ln)]
+    want = kept + [_source_line()] if on else kept
+    if lines is not None and want == lines:
+        return None
+    if lines is None and not on:
+        return None
+    try:
+        with open(rc, "w") as f:
+            f.write("\n".join(want) + "\n")
+    except OSError:
+        return None
+    _give_to_sudo_user(rc)
+    return rc
+
+
+def shell_file() -> Optional[str]:
+    """The shell file that reads the details, if it does."""
+    rc = bashrc_path()
+    try:
+        with open(rc) as f:
+            return rc if any(ln.rstrip().endswith(MARK) and "kentik.env" in ln for ln in f) else None
+    except (OSError, TypeError):
+        return None
+
+
 def forget() -> None:
+    _shell(False)
     path = env_path()
     try:
         with open(path) as f:
-            keep = [line.rstrip("\n") for line in f if line.partition("=")[0].strip() not in KEYS]
+            keep = [line.rstrip("\n") for line in f if _key(line) not in KEYS]
     except OSError:
         return
     if any(line.strip() for line in keep):
@@ -118,6 +222,8 @@ def public(cfg: Dict[str, str]) -> Dict:
     tok = cfg.get("token", "")
     return {"email": cfg.get("email", ""), "region": cfg.get("region", "us"), "token_set": bool(tok),
             "token_end": tok[-4:] if len(tok) >= 8 else "", "connected": bool(cfg.get("email") and tok),
+            "agent": cfg.get("agent", ""), "credential": cfg.get("credential", ""),
+            "nms": bool(cfg.get("agent") and cfg.get("credential")), "from_env": from_env(),
             "file": env_path(), "writes": PORTAL_WRITES, "tested": _last_test()}
 
 
@@ -150,10 +256,17 @@ def test(cfg: Dict[str, str]) -> Dict:
                           % (base(cfg).split("/api")[0], why)})
     devices = body.get("devices", []) if isinstance(body, dict) else []
     names = sorted(d.get("device_name", "") for d in devices if isinstance(d, dict))
-    lab = [n for n in names if n in site.DEVICES]
+    ours = {same(n) for n in sites.devices()}
+    lab = [n for n in names if same(n) in ours]
     return _remember({"ok": True, "message": "Connected. Your portal has %d device%s%s." % (
         len(names), "" if len(names) == 1 else "s",
         ", %d of them the lab's" % len(lab) if lab else ""), "devices": names})
+
+
+def same(name: str) -> str:
+    """A device name as the portal may have stored it: the labs fall back to edge_rtr_01 where a portal won't
+    take edge-rtr-01 (onboard.py)."""
+    return name.replace("_", "-").lower()
 
 
 def _remember(result: Dict) -> Dict:
@@ -192,16 +305,19 @@ def plan() -> Dict:
 
 def _how(kind: str) -> str:
     return {
-        "devices": "In your portal, remove edge-rtr-01, core-sw-01 and branch-rtr-01. Their old traffic may stay.",
+        "devices": "In your portal, remove the seven lab devices (edge-rtr-01, core-sw-01, branch-rtr-01 and the four "
+                   "sites' routers) and the five sites: Lab network, Slow internet, DNS alert, Website down and Branch "
+                   "outage. Their old traffic may stay.",
         "device-setting": "Goes with the devices.",
         "alert-policy": "In your portal's alerting, delete the policy you built for web-01.",
         "nms-device": "In your portal's NMS, remove the device at 127.0.0.1.",
         "tests": "In your portal's synthetics, delete the two tests to example.com.",
-        "network-context": "In AI Advisor's custom network context, remove the three subnets you added.",
+        "network-context": "In AI Advisor's custom network context, remove the two lines you added about the Slow "
+                           "internet site.",
         "runbook": "Delete the runbook \"Full internet link\".",
     }.get(kind, "")
 
 
 def lab_devices() -> List[Dict]:
-    """The devices a lab expects in the portal: name, sending address, kind. The site will add them (next)."""
-    return [{"name": n, "ip": d["ip"], "kind": d["kind"]} for n, d in site.DEVICES.items()]
+    """The devices the labs expect in the portal: name, sending address, kind and site. lab.py up adds them."""
+    return [{"name": n, "ip": d["ip"], "kind": d["kind"], "site": d["site"]} for n, d in sites.devices().items()]

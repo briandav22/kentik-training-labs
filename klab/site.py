@@ -23,7 +23,7 @@ DEVICES = {
 
 # group -> (label, subnet, host count, offsets that must exist)
 GROUPS = {
-    "hq_users":     ("HQ users", "10.1.20.0/24", 40, (15, 77)),     # laptop-07 is .15; .77 is the laptop in the DNS case
+    "hq_users":     ("HQ users", "10.1.20.0/24", 40, (15, 77)),     # laptop-07 is .15; .77 was the DNS case's laptop
     "branch_users": ("Branch users", "10.2.20.0/24", 15, (44,)),    # .44 is the overnight visitor
 }
 
@@ -48,12 +48,10 @@ PATHS = {
     ("servers", "internet"):      [("core-sw-01", 20, 49), ("edge-rtr-01", 5, 2)],
 }
 
-# The cast of the cases. Outside addresses are from the documentation ranges.
-WEB_SERVER = "10.1.60.10"        # web-01, the target in "under attack"
+# The cast of the cases that run on the lab network (the overnight scan and the cold case). Outside addresses are
+# from the documentation ranges. The other cases run on the four sites (sites.py), with their own cast.
+WEB_SERVER = "10.1.60.10"        # web-01
 DB_SERVER = "10.1.60.40"         # db-01
-UPDATE_SERVER = "192.0.2.80"
-TRAIL_LAPTOP = "10.1.20.77"
-BAD_HOST = "203.0.113.66"        # what update-cdn[.]example resolves to
 SCANNER = "10.2.20.44"
 COLD_DEST = "198.51.100.200"
 

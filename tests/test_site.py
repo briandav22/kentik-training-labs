@@ -16,16 +16,10 @@ import unittest
 
 os.environ.setdefault("KLAB_HOME", tempfile.mkdtemp(prefix="klab-test-"))
 
-from klab import catalog, cli, labs, portal, site, snmp, state, web   # noqa: E402
+from klab import catalog, cli, labs, portal, site, state, web   # noqa: E402
+from giveaways import GIVEAWAYS                                   # noqa: E402  (the same words as test_klab.py)
 
 UI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "klab", "ui")
-
-# The words that would give each lab away: the same as the ticket test in test_klab.py.
-GIVEAWAYS = {2: ["2055"], 3: ["10.1.1.1", "GigabitEthernet0/0/4"], 4: ["iptables", "DROP"], 5: ["100", "sampl"],
-             6: [site.UPDATE_SERVER, "update", "storm"], 7: [site.DB_SERVER, "5432", "trail"],
-             8: ["udp", "port 53", "flood", "reflection"], 9: [site.SCANNER, "scan"],
-             10: [site.COLD_DEST, site.DB_SERVER, "db-01", "port 22", "cold\""],
-             11: [snmp.COMMUNITY]}
 
 
 def strings(obj):
@@ -116,21 +110,85 @@ class CatalogTest(unittest.TestCase):
             self.assertNotRegex(src, r"#[0-9a-fA-F]{3,6}\b", key)
 
 
+def details(email="", token="", region="us", agent="", credential="", plan=""):
+    return {"email": email, "token": token, "region": region, "agent": agent, "credential": credential, "plan": plan}
+
+
 class PortalTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="klab-portal-")
         self.file = os.path.join(self.dir, ".kentik.env")
         os.environ["KLAB_PORTAL_FILE"] = self.file
-        os.environ.pop("KLAB_PORTAL_BASE", None)
+        self.saved_env = {k: os.environ.pop(k) for k in portal.KEYS + ("KLAB_PORTAL_BASE", "KLAB_BASHRC")
+                          if k in os.environ}
 
     def tearDown(self):
-        os.environ.pop("KLAB_PORTAL_FILE", None)
-        os.environ.pop("KLAB_PORTAL_BASE", None)
+        for k in portal.KEYS + ("KLAB_PORTAL_FILE", "KLAB_PORTAL_BASE", "KLAB_BASHRC"):
+            os.environ.pop(k, None)
+        os.environ.update({k: v for k, v in self.saved_env.items() if k != "KLAB_PORTAL_FILE"})
 
     def test_details_are_kept_for_this_user_only(self):
         self.assertIsNone(portal.save("student@example.com", "abcdefgh12345678", "eu"))
         self.assertEqual(stat.S_IMODE(os.stat(self.file).st_mode), 0o600)
-        self.assertEqual(portal.load(), {"email": "student@example.com", "token": "abcdefgh12345678", "region": "eu"})
+        self.assertEqual(portal.load(), details("student@example.com", "abcdefgh12345678", "eu"))
+
+    def test_they_are_export_lines_a_shell_can_read(self):
+        portal.save("student@example.com", "abcdefgh12345678", "eu", agent="4321", credential="klab")
+        with open(self.file) as f:
+            text = f.read()
+        self.assertIn("export KENTIK_EMAIL='student@example.com'\n", text)
+        self.assertIn("export KENTIK_SNMP_CREDENTIAL='klab'\n", text)
+        import subprocess
+        out = subprocess.check_output(["bash", "-c", '. "$1" && echo "$KENTIK_API_TOKEN $KENTIK_AGENT_ID"', "-",
+                                       self.file], universal_newlines=True)
+        self.assertEqual(out.strip(), "abcdefgh12345678 4321")
+
+    def test_a_file_written_by_hand_is_read_too(self):
+        with open(self.file, "w") as f:
+            f.write('# mine\nKENTIK_EMAIL=student@example.com\nexport KENTIK_API_TOKEN="abcdefgh12345678"\n'
+                    "export KENTIK_PLAN_ID=77\n")
+        self.assertEqual(portal.load(), details("student@example.com", "abcdefgh12345678", plan="77"))
+        portal.save("student@example.com", "", "us")              # a save keeps the plan and the other lines
+        self.assertEqual(portal.load()["plan"], "77")
+        with open(self.file) as f:
+            self.assertTrue(f.read().startswith("# mine\n"))
+
+    def test_the_environment_wins_over_the_file(self):
+        portal.save("student@example.com", "abcdefgh12345678", "us")
+        os.environ["KENTIK_EMAIL"] = "other@example.com"
+        os.environ["KENTIK_REGION"] = "EU"
+        self.assertEqual(portal.load(), details("other@example.com", "abcdefgh12345678", "eu"))
+        self.assertEqual(portal.from_env(), ["email", "region"])
+        self.assertEqual(portal.public(portal.load())["from_env"], ["email", "region"])
+
+    def test_every_new_terminal_reads_the_file(self):
+        rc = os.path.join(self.dir, ".bashrc")
+        with open(rc, "w") as f:
+            f.write("alias ll='ls -l'\n")
+        os.environ["KLAB_BASHRC"] = rc
+        portal.save("student@example.com", "abcdefgh12345678", "us")
+        portal.save("student@example.com", "", "us")
+        with open(rc) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines[0], "alias ll='ls -l'")
+        self.assertEqual(len([ln for ln in lines if ln.endswith(portal.MARK)]), 1)       # once, however often
+        self.assertIn(". '%s'" % self.file, lines[1])
+        self.assertEqual(portal.shell_file(), rc)
+        portal.forget()
+        with open(rc) as f:
+            self.assertEqual(f.read(), "alias ll='ls -l'\n")
+        self.assertIsNone(portal.shell_file())
+
+    def test_the_nms_details_are_kept_and_checked(self):
+        portal.save("student@example.com", "abcdefgh12345678", "us", agent="ab12-cd34", credential="klab v2c")
+        portal.save("student@example.com", "", "us")                  # None keeps them
+        cfg = portal.load()
+        self.assertEqual((cfg["agent"], cfg["credential"]), ("ab12-cd34", "klab v2c"))
+        self.assertTrue(portal.public(cfg)["nms"])
+        self.assertTrue(portal.save("student@example.com", "", "us", agent="has space"))
+        self.assertTrue(portal.save("student@example.com", "", "us", credential="it's"))
+        portal.save("student@example.com", "", "us", agent="", credential="")     # '' clears them
+        self.assertFalse(portal.public(portal.load())["nms"])
 
     def test_a_page_never_sees_the_token(self):
         portal.save("student@example.com", "abcdefgh12345678", "us")
@@ -223,7 +281,7 @@ class PortalTest(unittest.TestCase):
 
     def test_the_terminal_saves_tests_and_forgets_the_details(self):
         os.environ["KLAB_PORTAL_BASE"] = "http://127.0.0.1:9/api/v5"
-        rc, text = self.run_portal("set", ["student@example.com", "abcdefgh12345678", "eu"])
+        rc, text = self.run_portal("set", ["student@example.com", "abcdefgh12345678", "eu", "4321", "klab"])
         self.assertIn("Saved in", text)
         self.assertIn("Couldn't reach", text)              # saved, but the portal can't be reached from here
         self.assertEqual(rc, 1)
@@ -231,9 +289,10 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(portal.load()["region"], "eu")
         rc, text = self.run_portal("show")
         self.assertIn("ends 5678", text)
+        self.assertIn("agent 4321, SNMP credential 'klab'", text)
         self.assertNotIn("abcdefgh12345678", text)
-        rc, text = self.run_portal("set", ["", "", ""])    # Enter keeps everything
-        self.assertEqual(portal.load(), {"email": "student@example.com", "token": "abcdefgh12345678", "region": "eu"})
+        rc, text = self.run_portal("set", ["", "", "", "", ""])    # Enter keeps everything
+        self.assertEqual(portal.load(), details("student@example.com", "abcdefgh12345678", "eu", "4321", "klab"))
         self.run_portal("forget")
         self.assertFalse(os.path.exists(self.file))
         self.assertIn("lab.py portal set", self.run_portal("show")[1])

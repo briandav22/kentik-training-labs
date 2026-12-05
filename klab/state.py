@@ -21,7 +21,8 @@ def baseline() -> Dict:
             "sample": {d: 1 for d in site.DEVICES},
             "firewall": False, "bind": True,
             "scenario": None,                                  # {"name", "start", "end"}: a case's extra traffic
-            "snmp": False}
+            "snmp": False,
+            "sites": {}}                                       # site id -> when a lab last started its problem
 
 
 def load() -> Dict:

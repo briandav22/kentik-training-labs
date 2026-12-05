@@ -43,13 +43,24 @@ window.KlabArt = (() => {
       + circle(238, 60, 16, { s: 'var(--amber-s)', sw: 3 }) + circle(238, 60, 5, { f: 'var(--amber-f)', s: 'var(--amber-s)', sw: 1.5 })
       + path('M254 60 h32 m-8 0 v9 m-10 -9 v7', { s: 'var(--amber-s)', sw: 3 }),
 
-    'first-flows': () => [22, 54, 86].map(y => router(16, y - 11)).join('')
-      + [22, 54, 86].map(y => path(`M62 ${y} C 100 ${y}, 104 64, 130 64`, { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' })).join('')
-      + sq(90, 31) + sq(96, 58) + sq(90, 82)
-      + agent(150, 64)
-      + path('M168 64 h22', { s: 'var(--c-purple)', sw: 2 })
-      + win(190, 22, 96, 86) + rect(202, 46, 72, 50, { s: 'var(--border-strong)', dash: '4 4', rx: 6 })
-      + text(238, 71, '?', { size: 26, w: 500, c: 'var(--text-3)' }),
+    start: () => win(14, 24, 116, 82)
+      + text(24, 54, '$ lab.py up', { a: 'start', mono: true, size: 11, c: 'var(--text-2)' })
+      + text(24, 72, '7 devices', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
+      + text(24, 88, '5 sites', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
+      + path('M136 64 h26', { s: 'var(--c-purple)', sw: 1.6, dash: '4 4' }) + sq(149, 64)
+      + win(168, 18, 118, 94) + path('M180 98 h94', { s: 'var(--border-strong)' })
+      + bars(180, 50, 47, 46, [.2, .45, .6, .8])
+      + circle(252, 70, 13, { f: 'var(--surface-0)', s: 'var(--text-3)', sw: 1.5 })
+      + path('M252 70 v-8 M252 70 l6 4', { s: 'var(--text-3)', sw: 1.5 }),
+
+    'first-look': () => rect(122, 8, 56, 20, { f: 'var(--purple-f)', s: 'var(--purple-s)', rx: 10 })
+      + text(150, 18.5, 'Kentik', { size: 10.5, w: 500, c: 'var(--purple-h)' })
+      + [38, 94, 150, 206, 262].map(x => path(`M150 28 C 150 36, ${x} 32, ${x} 41`, { s: 'var(--border-strong)', sw: 1.2 })
+        + box(x - 22, 41, 44, 18, 'gray', 9)).join('')
+      + [24, 38, 52].map(x => path(`M38 59 L ${x} 78`, { s: 'var(--border-strong)', sw: 1.2 }) + box(x - 6, 78, 12, 12, 'teal', 3)).join('')
+      + [94, 150, 206, 262].map(x => path(`M${x} 59 v19`, { s: 'var(--border-strong)', sw: 1.2 }) + box(x - 6, 78, 12, 12, 'teal', 3)).join('')
+      + rect(236, 35, 52, 62, { s: 'var(--c-purple)', sw: 1.4, dash: '4 3', rx: 9 })
+      + text(262, 110, 'one site', { size: 11, c: 'var(--purple-t)' }),
 
     'still-nothing': () => [22, 54, 86].map(y => router(16, y - 11)).join('')
       + [22, 54, 86].map(y => path(`M62 ${y} C 100 ${y}, 104 64, 132 64`, { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' })).join('')
@@ -114,6 +125,13 @@ window.KlabArt = (() => {
       + rect(56, 58, 92, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 }) + rect(56, 72, 70, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 }) + rect(56, 86, 82, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 })
       + circle(214, 70, 26, { f: 'var(--surface-1)', s: 'var(--text-2)', sw: 3 }) + path('M233 89 l22 22', { s: 'var(--text-2)', sw: 5 })
       + text(214, 71, '?', { size: 24, w: 500, c: 'var(--purple-t)' }),
+
+    outage: () => rect(74, 16, 64, 90, { f: 'var(--amber-f)', rx: 5, op: 0.7 })
+      + rect(180, 16, 64, 90, { f: 'var(--amber-f)', rx: 5, op: 0.7 })
+      + path('M20 104 h260', { s: 'var(--border-strong)' })
+      + path('M20 44 L 36 40 L 52 46 L 66 41 L 76 103 L 90 103 L 94 86 L 112 88 L 132 85 L 140 43 L 154 47 L 170 40 '
+        + 'L 182 103 L 196 103 L 200 86 L 218 88 L 238 85 L 246 42 L 262 47 L 280 41', { s: 'var(--c-blue)', sw: 2.2 })
+      + text(150, 120, 'branch traffic', { size: 11, c: 'var(--text-3)' }),
 
     alerting: () => path('M20 104 h200', { s: 'var(--border-strong)' }) + path('M20 60 h200', { s: 'var(--amber-s)', sw: 1.4, dash: '5 4' })
       + path('M20 96 L 52 92 L 80 94 L 108 88 L 132 50 L 156 30 L 184 34 L 210 40', { s: 'var(--c-blue)', sw: 2.2 })

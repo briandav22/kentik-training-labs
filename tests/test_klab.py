@@ -9,8 +9,9 @@ import unittest
 
 os.environ["KLAB_HOME"] = tempfile.mkdtemp(prefix="klab-test-")
 
-from klab import cli, labs, netflow, site, snmp, state, traffic   # noqa: E402
-from klab.engine import Engine                               # noqa: E402
+from klab import cli, labs, netflow, site, sites, snmp, state, traffic   # noqa: E402
+from klab.engine import Engine                                      # noqa: E402
+from giveaways import GIVEAWAYS                                     # noqa: E402
 
 
 def run(*argv):
@@ -91,30 +92,56 @@ class EngineTest(unittest.TestCase):
         self.rx.settimeout(0.3)
         self.st = state.baseline()
         self.st.update(bind=False, port=self.rx.getsockname()[1])
+        self.sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)    # where the sites' routers send, unread
+        self.sink.bind(("127.0.0.1", 0))
 
     def tearDown(self):
         self.rx.close()
+        self.sink.close()
 
-    def drain(self):
+    def engine(self, seed, sites_to=None):
+        eng = Engine(seed=seed)
+        self.addCleanup(eng.close)
+        eng.agent_port = (sites_to or self.sink).getsockname()[1]
+        return eng
+
+    def drain(self, ids=None):
         templates, recs = {}, []
         try:
             while True:
-                recs += netflow.decode(self.rx.recvfrom(65535)[0], templates)[1]
+                hdr, got = netflow.decode(self.rx.recvfrom(65535)[0], templates)
+                recs += got
+                if ids is not None and got:
+                    ids.add(hdr["source_id"])
         except socket.timeout:
             return recs
 
-    def test_sends_decodable_flow_to_the_port_in_the_state(self):
-        eng = Engine(seed=3)
-        self.addCleanup(eng.close)
-        sent = sum(eng.tick(1.0, time.time(), self.st) for _ in range(5))
-        got = self.drain()
+    def test_sends_decodable_flow_from_every_device(self):
+        eng = self.engine(3, sites_to=self.rx)
+        t0 = 1_900_000_000.0
+        self.st["sites"] = {s["id"]: t0 - 900 for s in sites.SITES}     # every site quiet, so every router talks
+        sent = sum(eng.tick(1.0, t0 + i, self.st) for i in range(5))
+        ids = set()
+        got = self.drain(ids)
         self.assertGreater(sent, 20)
         self.assertEqual(len(got), sent)
         self.assertTrue(all(r["bytes"] >= r["pkts"] > 0 for r in got))
+        self.assertEqual(ids, set(range(1, 8)))         # the labs' three and the sites' four, each its own exporter
+
+    def test_the_sites_keep_sending_to_the_agent_whatever_a_lab_does(self):
+        eng = self.engine(4, sites_to=self.rx)
+        t0 = 1_900_000_000.0
+        self.st.update(port=self.sink.getsockname()[1], sample={d: 100 for d in site.DEVICES},
+                       sites={s["id"]: t0 - 900 for s in sites.SITES})
+        for i in range(3):
+            eng.tick(1.0, t0 + i, self.st)
+        ids = set()
+        got = self.drain(ids)
+        self.assertEqual(ids, set(range(4, 8)))
+        self.assertFalse([r for r in got if r["src"].startswith(("10.1.", "10.2."))])
 
     def test_a_port_change_takes_effect_on_the_next_tick(self):
-        eng = Engine(seed=4)
-        self.addCleanup(eng.close)
+        eng = self.engine(4)
         eng.tick(1.0, time.time(), self.st)
         self.drain()
         other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -126,8 +153,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.drain(), [])
 
     def test_stats_follow_a_change_within_the_window(self):
-        eng = Engine(seed=6)
-        self.addCleanup(eng.close)
+        eng = self.engine(6)
         t0 = 1_900_000_000.0
         eng.since = t0
         for i in range(60):
@@ -142,8 +168,7 @@ class EngineTest(unittest.TestCase):
         self.assertGreater(busy, 25e6)            # the case's own rate, not an average since the start
 
     def test_stats_show_the_gap_sampling_makes(self):
-        eng = Engine(seed=5)
-        self.addCleanup(eng.close)
+        eng = self.engine(5)
         self.st["sample"]["core-sw-01"] = 100
         t0 = time.time()
         eng.since = t0
@@ -155,16 +180,50 @@ class EngineTest(unittest.TestCase):
         self.assertGreater(d["core-sw-01"]["true_bps"], 20 * d["core-sw-01"]["sent_bps"])
 
 
+    def test_the_branch_link_goes_down_and_comes_back_with_its_news(self):
+        news = []
+
+        class Events(object):
+            collector = None
+
+            def link(self, device, ip, idx, ifname, alias, up, uptime, now):
+                news.append((device, idx, up))
+
+            def everyday(self, devices, interval, now):
+                pass
+
+            def close(self):
+                pass
+
+        eng = self.engine(7)
+        eng.events = Events()
+        t0 = 1_800_000_000.0
+        self.st["sites"] = {"branch": t0 + 2}                 # its trouble starts two seconds in
+        for i in range(4):
+            if i == 3:
+                self.st["sites"] = {"branch": t0 + 3 - sites.EVENT}    # and ends a second later
+            eng.tick(1.0, t0 + i, self.st)
+        self.drain()
+        self.assertEqual(news, [("branch-edge-01", 1, False), ("branch-edge-01", 1, True)])
+        self.assertEqual(eng.link[("branch-edge-01", 1)], (1, t0 + 3))
+        self.assertEqual(eng.link[("branch-edge-01", 2)][0], 1)
+        self.assertGreater(eng.counters[("branch-edge-01", 3)][2], 0)    # out to the branch's users, while it was up
+        self.assertGreater(eng.load["web-edge-01"], 0)
+
+
 class LabsTest(unittest.TestCase):
     def test_each_fault_changes_exactly_what_it_should(self):
-        want = {1: {}, 2: {"port": 2055}, 3: {"source": "edge-rtr-01"}, 4: {"firewall": True}, 5: {"sample": "core-sw-01"},
-                6: {"scenario": 1}, 7: {"scenario": 1}, 8: {"scenario": 1}, 9: {"scenario": 1}, 10: {"scenario": 1},
-                11: {"snmp": True}}
+        want = {1: set(), 2: {"port"}, 3: {"source"}, 4: {"firewall"}, 5: {"sample"}, 6: {"sites"}, 7: {"sites"},
+                8: {"sites"}, 9: {"scenario"}, 10: {"scenario"}, 11: {"snmp"}, 12: {"sites"}}
+        self.assertEqual(set(labs.LABS), set(want))
         for n, lab in labs.LABS.items():
             st, base = state.baseline(), state.baseline()
             lab["fault"](st)
             changed = {k for k in base if st[k] != base[k]}
-            self.assertEqual(changed, set(want[n]), n)
+            self.assertEqual(changed, want[n], n)
+            if "sites" in changed:                      # a site's lab starts that site's trouble, now
+                self.assertEqual(list(st["sites"]), [s["id"] for s in sites.SITES if s["lab"] == n])
+                self.assertTrue(sites.active(sites.BY_ID[list(st["sites"])[0]], st["sites"], time.time()))
 
     def test_every_lab_is_complete(self):
         for n, lab in labs.LABS.items():
@@ -175,12 +234,7 @@ class LabsTest(unittest.TestCase):
             self.assertTrue(labs.answer(0, topic))
 
     def test_ticket_and_status_never_give_the_fault_away(self):
-        giveaways = {2: ["2055"], 3: ["10.1.1.1", "GigabitEthernet0/0/4"], 4: ["iptables", "DROP"], 5: ["100", "sampl"],
-                     6: [site.UPDATE_SERVER, "update", "storm"], 7: [site.DB_SERVER, "5432", "trail"],
-                     8: ["udp", "port 53", "flood", "reflection"], 9: [site.SCANNER, "scan"],
-                     10: [site.COLD_DEST, site.DB_SERVER, "db-01", "port 22", "cold\""],
-                     11: [snmp.COMMUNITY]}
-        for n, words in giveaways.items():
+        for n, words in GIVEAWAYS.items():
             st = state.baseline()
             st["lab"] = n
             labs.LABS[n]["fault"](st)
@@ -190,6 +244,24 @@ class LabsTest(unittest.TestCase):
             text = run("ticket")[1] + run("status")[1] + run("labs")[1] + run("hint")[1]
             for w in words:
                 self.assertNotIn(w.lower(), text.lower(), "lab %d leaks %r" % (n, w))
+
+    def test_the_sites_lines_in_status_never_give_a_lab_away(self):
+        t0 = 1_800_000_000.0
+        for now in (t0, t0 + 300, t0 + 700, t0 + 1250, t0 + 1799):
+            for epochs in ({}, {"branch": now - 30}):
+                text = "\n".join(cli._sites_lines({"sites": epochs}, now)).lower()
+                for n, words in GIVEAWAYS.items():
+                    for w in words:
+                        self.assertNotIn(w.lower(), text, "the sites' lines leak %r (lab %d)" % (w, n))
+        self.assertIn("trouble now", "\n".join(cli._sites_lines({"sites": {"slow": t0}}, t0 + 5)))
+
+    def test_a_site_lab_says_where_to_look_in_the_portal(self):
+        st = state.baseline()
+        st["lab"] = 12
+        state.save(st)
+        text = run("ticket")[1]
+        self.assertIn("Branch outage", text)
+        self.assertIn("branch-edge-01", text)
 
     def test_the_customer_can_be_wrong(self):
         self.assertIn("10.1.0.1", labs.answer(3, "ips"))            # what she believes, not what the router does
@@ -207,31 +279,6 @@ class ScenarioTest(unittest.TestCase):
                 out.setdefault(dev, []).extend(recs)
         return out
 
-    def test_the_laptop_checks_in_even_with_no_case_open(self):
-        rng, hits = random.Random(8), 0
-        for i in range(3600):
-            for recs in traffic.scenario({"scenario": None}, 1.0, 1e9 + i, rng).values():
-                hits += sum(1 for r in recs if r["src"] == site.TRAIL_LAPTOP and r["dst"] == site.BAD_HOST)
-        self.assertTrue(10 <= hits <= 80, hits)          # about every four minutes, seen on two devices
-
-    def test_storm_is_everyone_pulling_from_one_server(self):
-        edge = [r for r in self.run_case("storm")["edge-rtr-01"] if r["src"] == site.UPDATE_SERVER]
-        self.assertGreater(len({r["dst"] for r in edge}), 40)
-        self.assertGreater(8 * sum(r["bytes"] for r in edge) / 120.0, 20e6)      # tens of Mbps, far above everyday
-
-    def test_trail_talks_to_the_database_then_uploads(self):
-        early = self.run_case("trail", seconds=170)
-        self.assertTrue(any(r["dst"] == site.DB_SERVER and r["dport"] == 5432 for r in early["core-sw-01"]))
-        late = [r for r in self.run_case("trail", seconds=60, age=300)["edge-rtr-01"]
-                if r["src"] == site.TRAIL_LAPTOP and r["dst"] == site.BAD_HOST]
-        self.assertGreater(sum(r["bytes"] for r in late), 30e6)
-
-    def test_flood_is_many_sources_one_target_one_kind_of_packet(self):
-        recs = [r for r in self.run_case("flood", seconds=20)["edge-rtr-01"] if r["dst"] == site.WEB_SERVER]
-        self.assertGreater(len({r["src"] for r in recs}), 300)
-        self.assertEqual({(r["proto"], r["sport"]) for r in recs}, {(17, 53)})
-        self.assertEqual({(r["in_if"], r["out_if"]) for r in recs}, {(2, 5)})     # in from the ISP
-
     def test_scan_is_one_source_many_ports_one_packet_each(self):
         recs = [r for r in self.run_case("scan", seconds=60)["core-sw-01"] if r["src"] == site.SCANNER]
         self.assertGreater(len({r["dport"] for r in recs}), 500)
@@ -244,18 +291,24 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual({(r["in_if"], r["out_if"]) for r in recs}, {(5, 2)})     # out to the ISP
 
     def test_a_case_sends_nothing_before_it_starts_or_after_it_ends(self):
-        st = {"scenario": {"name": "flood", "start": 2000.0, "end": 3000.0}}
+        st = {"scenario": {"name": "cold", "start": 2000.0, "end": 3000.0}}
         rng = random.Random(9)
-        for now in (1000.0, 3500.0):
+        for now, want in ((1000.0, False), (2500.0, True), (3500.0, False)):
             recs = sum((v for v in traffic.scenario(st, 1.0, now, rng).values()), [])
-            self.assertFalse([r for r in recs if r["dst"] == site.WEB_SERVER])
+            self.assertEqual(any(r["dst"] == site.COLD_DEST for r in recs), want, now)
+
+    def test_the_cases_that_moved_to_the_sites_send_nothing_here(self):
+        self.assertEqual(set(traffic.SCENARIO_MINUTES), {"scan", "cold"})
+        rng = random.Random(10)
+        for i in range(600):
+            self.assertEqual(traffic.scenario({"scenario": None}, 1.0, 1e9 + i, rng), {})
 
     def test_case_addresses_follow_the_course_rules(self):
         import ipaddress
         docs = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
-        for ip in (site.UPDATE_SERVER, site.BAD_HOST, site.COLD_DEST):
+        for ip in (sites.UPDATE_SERVER, sites.BAD_HOST, site.COLD_DEST):
             self.assertTrue(any(ipaddress.ip_address(ip) in n for n in docs), ip)
-        self.assertIn(site.TRAIL_LAPTOP, site.hosts("hq_users"))
+        self.assertIn(sites.TRAIL_LAPTOP, sites.users(sites.BY_ID["dns"]))
         self.assertIn(site.SCANNER, site.hosts("branch_users"))
 
 

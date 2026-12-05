@@ -1,6 +1,6 @@
 # Kentik training labs
 
-Hands-on labs for the Kentik training course. They live in the course's repo, in `labs/` (since Dec 3, 2026), and the course serves them at `/labs/`: the **Labs** button at the top right of the course. Students get this folder on their lab hosts from the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), a copy of it, since the course repo is private. One command plays a small made-up network on your Linux host. Its three devices send real NetFlow to the Kentik Universal Agent on the same host, and from there into your own Kentik portal.
+Hands-on labs for the Kentik training course. They live in the course's repo, in `labs/` (since Dec 3, 2026), and the course serves them at `/labs/`: the **Labs** button at the top right of the course. Students get this folder on their lab hosts from the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), a copy of it, since the course repo is private. One command plays a made-up customer on your Linux host: seven devices in five sites send real NetFlow, SNMP, syslog and traps to the Kentik Universal Agent on the same host, and from there into your own Kentik portal. The same command adds those sites and devices to your portal through the Kentik API.
 
 In every lab you are the SE and the lab plays the customer. A ticket arrives. You ask questions, look at the host, fix what's wrong, and confirm it in Kentik.
 
@@ -9,21 +9,31 @@ Python 3.4 or later (Ubuntu 14.04 and up), standard library only. Nothing to ins
 ## Before you start
 
 - A Linux host (2 CPUs, 2 GB of memory is enough) with `python3`, `git`, `iproute2`, `iptables`, `tcpdump` and, for lab 11, `snmpd`. On a fresh Ubuntu or Debian machine, `sudo bash setup-host.sh` installs them all. It works the same on any provider.
-- The Kentik Universal Agent installed on that host from your own portal. It listens for flow on UDP 9995. On an older host that runs upstart instead of systemd (Ubuntu 14.04, such as the Launchpad hosts), Kentik's installer ends with an error. Run `sudo bash install-agent.sh` instead and paste the install command from your portal when it asks. It runs the installer, adds an upstart job for the agent (`/etc/init/kagent.conf`), removes the systemd unit the installer left, and starts the agent. It's safe to run again.
+- Your own Kentik portal. In class, make a new one at [kentik.com/get-started](https://www.kentik.com/get-started/) with your email and `+sesummit` before the @ (`you+sesummit@infoblox.com`), so it's separate from any portal you already have.
+- The Kentik Universal Agent installed on that host from your portal, authorized, with its **Flow Proxy**, **SNMP**, **SNMP Trap Receiver** and **Syslog Server** capabilities on. It listens for flow on UDP 9995. On an older host that runs upstart instead of systemd (Ubuntu 14.04, such as the Launchpad hosts), Kentik's installer ends with an error. Run `sudo bash install-agent.sh` instead and paste the install command from your portal when it asks. It runs the installer, adds an upstart job for the agent (`/etc/init/kagent.conf`), removes the systemd unit the installer left, and starts the agent. It's safe to run again.
+- Your portal's email and an API token from your portal. For NMS, optionally, your agent's ID and an SNMP credential you add in the portal: SNMP v2c, community `public`.
 
 ## Run it
+
+Start it first: a new portal takes 15 to 20 minutes to show traffic, so the class sets it up, then comes back to it.
 
 ```bash
 git clone https://github.com/briandav22/kentik-training-labs.git
 cd kentik-training-labs
-sudo python3 lab.py up          # start the made-up network
-sudo python3 lab.py start 1     # open the first lab and read its ticket
+python3 lab.py portal set       # your email, API token and region; optionally the agent ID and SNMP credential
+sudo python3 lab.py up          # start the made-up network and add its sites and devices to your portal
+python3 lab.py status           # the sites, their routers, and what each device has sent
 ```
+
+`portal set` saves the details in `~/.kentik.env` as `export` lines and adds one line to `~/.bashrc` that reads them, so every new terminal has `KENTIK_EMAIL` and `KENTIK_API_TOKEN`. If they're already in your environment, those win. `up` adds only what your portal doesn't have yet, so running it again is safe; it ends with a check that all seven devices and five sites are there.
 
 | Command | What it does |
 |---|---|
 | `sudo bash install-agent.sh` | Installs the Universal Agent on an upstart host (Ubuntu 14.04): paste the install command from your portal |
-| `sudo python3 lab.py up` | Starts the network: three devices begin sending flow |
+| `python3 lab.py portal set` | Saves your Kentik email, API token, region and, for NMS, your agent's ID and SNMP credential name; then tests them |
+| `sudo python3 lab.py up` | Starts the network (seven devices in five sites) and adds it to your portal. `up --no-portal` only starts it |
+| `python3 lab.py onboard` | Adds the sites and devices to your portal on its own. `--dry-run` prints what it would send; `--update` sets the devices back to how the labs add them |
+| `python3 lab.py status` | Whether the network is running, which lab is open, and each site's clock |
 | `python3 lab.py labs` | Lists the labs |
 | `sudo python3 lab.py start <n>` | Opens lab n and shows its ticket. `start 0` is a healthy network |
 | `python3 lab.py ticket` | Shows the open ticket again |
@@ -32,8 +42,6 @@ sudo python3 lab.py start 1     # open the first lab and read its ticket
 | `python3 lab.py hint` | A hint. `hint 2` and `hint 3` say more |
 | `sudo python3 lab.py check` | Tells you whether the lab is solved on this host |
 | `python3 lab.py snmp test <community>` | Lab 11: asks this host its name over SNMP, the way the agent would |
-| `python3 lab.py status` | Whether the network is running and which lab is open |
-| `python3 lab.py portal set` | Saves your Kentik email, API token and region on this host, and tests them |
 | `sudo python3 lab.py ui` | The lab site on this host (see below); `python3 lab.py ui --classroom` is the class copy |
 | `sudo python3 lab.py down` | Stops everything and cleans up the host |
 
@@ -59,13 +67,7 @@ sudo python3 lab.py ui          # prints a link with a key in it: open it in a b
 - It listens on `127.0.0.1` only, and every call must carry the key from the link. To use it from a laptop: `ssh -L 8090:127.0.0.1:8090 <you>@<lab host>` and open the same link, or start it with `--host 0.0.0.0`, which prints a link with the host's address (anyone with that link who can reach the host can use it).
 - Started without `sudo`, it shows every lab and gives you the command to run instead of launching.
 
-**Your portal.** Each student uses their own Kentik portal and their own API token. Save them on your lab host, in its terminal:
-
-```bash
-python3 lab.py portal set       # your email, API token (hidden as you type) and region; then a read-only test
-```
-
-`python3 lab.py portal` shows what's saved and tests it again; `python3 lab.py portal forget` removes it. They're kept in `~/.kentik.env`, readable only by you, and never shown again: a page sees only the token's last four characters. The labs don't change your portal yet: adding each lab's devices for you and removing them on reset come next (`PORTAL_WRITES` in `klab/portal.py`).
+**Your portal.** Each student uses their own Kentik portal and their own API token, saved on their lab host with `python3 lab.py portal set` (above). `python3 lab.py portal` shows what's saved and tests it again; `python3 lab.py portal forget` removes it, and the line in `~/.bashrc`. The file is readable only by you, and the details are never shown again: a page sees only the token's last four characters. `lab.py up` and `lab.py onboard` add the labs' sites and devices from the terminal; the lab site's own buttons still change nothing in your portal (`PORTAL_WRITES` in `klab/portal.py`).
 
 **Reset** stops the lab network (`sudo python3 lab.py down`) and lists what the labs added to your portal, for you to remove by hand for now. Your Universal Agent always stays: the labs need it.
 
@@ -73,39 +75,48 @@ Steps you tick and labs you mark done are kept in your browser. Marking a lab do
 
 ## The network
 
-| Device | Sends flow from | Interfaces |
-|---|---|---|
-| `edge-rtr-01` (router) | `10.1.0.1`, Loopback0 | to the ISP, to the branch, to the core switch |
-| `core-sw-01` (switch) | `10.1.0.2`, Loopback0 | users, servers, uplink |
-| `branch-rtr-01` (router) | `10.2.0.1`, Loopback0 | WAN, LAN |
+Five sites, each one router or a small network, each a use case to filter on in Data Explorer. A site's name is its symptom, never its cause.
 
-Forty users at HQ (`10.1.20.0/24`) and fifteen at a branch (`10.2.20.0/24`) use a web shop, a CRM app, software updates and DNS on the internet, and an app and a database in the HQ server room (`10.1.60.0/24`). Every device a conversation crosses exports it, so the same traffic shows up on more than one device, as it does on a real network.
+| Site | Device | Sends from | What happens there |
+|---|---|---|---|
+| Lab network | `edge-rtr-01` (router), `core-sw-01` (switch), `branch-rtr-01` (router) | `10.1.0.1`, `10.1.0.2`, `10.2.0.1` | The labs' own network: labs 1 to 5, 9 and 10 change it |
+| Slow internet | `slow-edge-01` | `10.11.0.1` | Case 1 (lab 6) |
+| DNS alert | `dns-edge-01` | `10.12.0.1` | Case 2 (lab 7) |
+| Website down | `web-edge-01` | `10.13.0.1` | Case 3 (lab 8) |
+| Branch outage | `branch-edge-01` | `10.14.0.1` | Case 4 (lab 12) |
 
-It's the same practice network the course's lessons use. Every address is made up: private ranges inside, documentation ranges outside.
+In the lab network, forty users at HQ (`10.1.20.0/24`) and fifteen at a branch (`10.2.20.0/24`) use a web shop, a CRM app, software updates and DNS on the internet, and an app and a database in the HQ server room (`10.1.60.0/24`). Every device a conversation crosses exports it, so the same traffic shows up on more than one device, as it does on a real network. It's the same practice network the course's lessons use.
+
+Each of the four other sites has everyday traffic all day, and its trouble for ten minutes in every thirty, on the clock: Slow internet at :00 and :30, DNS alert at :10 and :40, Branch outage at :15 and :45, Website down at :20 and :50. Whenever the class comes back to the portal, the last hour shows a quiet stretch and the trouble side by side. Opening a site's lab starts its trouble again straight away. `lab.py status` shows each site's clock, never what the trouble is.
+
+Every address is made up: private ranges inside, documentation ranges outside.
 
 ## The labs
 
 | # | Ticket |
 |---|---|
-| 1 | First flows: the customer is sending flow, but nothing is in Kentik |
+| 1 | First look: what the setup added to the portal, and how to see one site on its own |
 | 2 | Still nothing |
 | 3 | One device missing |
 | 4 | It was working yesterday |
 | 5 | The numbers are wrong |
-| 6 | The internet is crawling |
-| 7 | One DNS alert |
-| 8 | Under attack |
+| 6 | The internet is crawling (the Slow internet site) |
+| 7 | One DNS alert (the DNS alert site) |
+| 8 | Under attack (the Website down site) |
 | 9 | What happened overnight? |
 | 10 | The cold case |
 | 11 | The server with no health |
+| 12 | The branch keeps cutting out (the Branch outage site) |
 
 The tickets don't say what's wrong. That's the lab.
 
-Labs 1 to 5 are about getting flow into Kentik: something in the setup is wrong and you fix it on the host or in the portal. Labs 6 to 10 are cases: the setup is fine and the answer is in the traffic, so you solve them in your portal and close them in the course. Lab 9 is armed in the evening (`sudo python3 lab.py start 9`) and happens about six hours later; `--in 5` makes it five minutes. Lab 11 turns on SNMP on the host itself, so the host can be added to Kentik NMS; it needs the `snmpd` package (`sudo apt-get install -y snmpd`).
+Lab 1 is a tour: nothing is wrong. Labs 2 to 5 are about getting flow into Kentik: something in the lab network's setup is wrong and you fix it on the host or in the portal; the four other sites keep sending meanwhile. Labs 6, 7, 8 and 12 are cases on their own sites: the setup is fine and the answer is in the traffic, so you solve them in your portal and close them in the course. Lab 12 needs flow, NMS, syslog and traps together. Labs 9 and 10 are cases on the lab network. Lab 9 is armed in the evening (`sudo python3 lab.py start 9`) and happens about six hours later; `--in 5` makes it five minutes. Lab 11 turns on SNMP on the host itself, so the host can be added to Kentik NMS; it needs the `snmpd` package (`sudo apt-get install -y snmpd`).
 
 ## How it works
 
-Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 from each address to the agent on `127.0.0.1`. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added.
+Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 from each address to the agent on `127.0.0.1`. Run as root, every device also answers SNMP v1 and v2c on its own address (UDP 161, community `public`: the system group, the interface tables with counters from the traffic it really carried, and a CPU and memory), and sends syslog (UDP 514) and SNMP traps (UDP 162) to the agent from its address. If something else already holds port 161 on an address, that device skips SNMP and the sender's log says so. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added.
+
+`lab.py up` then adds five sites and the seven devices to your portal through the Kentik API (the Site and Device APIs), each device in its site, sending from its address, with NMS polling through your agent if you gave its ID and an SNMP credential's name. It only adds: nothing in your portal is changed or removed.
 
 ## For the instructor
 
@@ -117,7 +128,7 @@ Kentik tells devices apart by the address their flow comes from. `lab.py up` add
 
 ## Status
 
-Written Nov 11, 2026. Every lab was run end to end on Linux against the stand-in listener, and lab 11 against a real `snmpd`. **Labs 6 to 11 have not been run against a real Universal Agent or a Kentik portal yet**; labs 1 to 5 are being proven on a test host. `core-sw-01` sends NetFlow for now; in the course it is an sFlow switch.
+Written Nov 11, 2026; sites, SNMP, syslog, traps and onboarding added Dec 5, 2026. Every lab was run end to end on Linux against the stand-in listener, and lab 11 against a real `snmpd`. On Dec 5 the whole network ran as root on a Linux host: all seven devices sent flow, answered SNMP and announced their syslog, and the branch's link went down and came back with its traps and syslog lines; lab 4's rule stopped the lab network's flow while the sites kept sending. **Onboarding has only run against a stand-in for Kentik's API, not a real portal**, and **labs 6 to 12 have not been run against a real Universal Agent or a Kentik portal yet**; labs 1 to 5 are being proven on a test host. `core-sw-01` sends NetFlow for now; in the course it is an sFlow switch.
 
 ## Updating the students' copy
 

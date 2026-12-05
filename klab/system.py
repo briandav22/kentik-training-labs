@@ -5,9 +5,11 @@ import socket
 import subprocess
 from typing import List, Tuple
 
-from . import site
+from . import site, sites
 
 FW_COMMENT = "klab"
+LAB_NET = "10.0.0.0/14"     # the labs' three devices (10.1 and 10.2). The four sites' routers (10.11 to 10.14) keep
+                            # sending while a lab's firewall rule is in, so their stories have no gap.
 
 
 def _run(cmd: List[str]) -> Tuple[int, str]:
@@ -21,7 +23,7 @@ def _run(cmd: List[str]) -> Tuple[int, str]:
 
 def alias_cmds(remove: bool = False) -> List[List[str]]:
     out = []
-    for ip in site.alias_ips():
+    for ip in site.alias_ips() + sites.alias_ips():
         if platform.system() == "Darwin":
             out.append(["ifconfig", "lo0", "-alias" if remove else "alias", ip + "/32"])
         else:
@@ -40,7 +42,8 @@ def aliases(remove: bool = False) -> List[str]:
 
 
 def _fw_rule(port: int) -> List[str]:
-    return ["INPUT", "-p", "udp", "--dport", str(port), "-m", "comment", "--comment", FW_COMMENT, "-j", "DROP"]
+    return ["INPUT", "-s", LAB_NET, "-p", "udp", "--dport", str(port), "-m", "comment", "--comment", FW_COMMENT,
+            "-j", "DROP"]
 
 
 def firewall_present(port: int) -> bool:

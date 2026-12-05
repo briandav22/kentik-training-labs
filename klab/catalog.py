@@ -35,56 +35,88 @@ LABS = [     # type: List[Dict]
     # ---------------------------------------------------------------- get set up
     {"id": "setup", "track": "setup", "engine": None, "label": "Setup", "title": "Set up your host", "art": "setup",
      "time": 20, "level": "Start here", "course": "get-connected",
-     "line": "The Universal Agent on your Linux host, talking to your own portal.",
-     "goal": "Get a running, authorized Universal Agent onto your Linux host.",
+     "line": "Your own portal, and the Universal Agent on your Linux host talking to it.",
+     "goal": "Make your own portal, then get a running, authorized Universal Agent onto your Linux host.",
      "find": ["Does the agent install and start on this host?", "Does your portal see the agent?",
               "Is something listening for flow on UDP 9995?"],
      "steps": [
-         "Open your Kentik portal in a browser tab and leave it open.",
+         "Make your portal at **kentik.com/get-started**. Sign up as your email with **+sesummit** before the @: "
+         "`you+sesummit@infoblox.com`.",
          "In Launchpad, open **linux-server-gns3**, then its terminal.",
          {"cmd": "git clone https://github.com/briandav22/kentik-training-labs.git && cd kentik-training-labs",
           "text": "Download the training labs."},
          {"cmd": "sudo bash install-agent.sh", "text": "Copy the **Universal Agent** install command from your portal. "
           "Run this and paste it when asked: it runs the installer and finishes the job on these older hosts."},
-         "Authorize the agent in your portal.",
+         "Authorize the agent in your portal, then turn on its **Flow Proxy**, **SNMP**, **SNMP Trap Receiver** and "
+         "**Syslog Server** capabilities.",
          {"cmd": "sudo ss -ulnp | grep 9995", "text": "Check that something now listens for flow on UDP 9995."},
      ],
-     "look": "Your agent authorized in your portal, the training labs on your host, and one line from ss showing a "
-             "program on UDP 9995.",
+     "look": "Your agent authorized in your portal with its four capabilities on, the training labs on your host, and "
+             "one line from ss showing a program on UDP 9995.",
      "stuck": "Still failing? Keep the error on screen and ask your instructor. Running the script again is safe.",
      "key": "This is what a customer does on day one: an agent inside their network, calling out to Kentik.",
      "needs": [], "adds": ["agent"],
      "answer": "Nothing to find: a setup. The agent install command carries each student's own account details, "
                "so nobody should paste it into chat or share a screen with it visible. On the older Launchpad hosts "
                "(Ubuntu 14.04, upstart instead of systemd) Kentik's installer fails at its last step; install-agent.sh "
-               "runs it, adds an upstart job for the agent, removes the leftover systemd unit and starts the agent."},
+               "runs it, adds an upstart job for the agent, removes the leftover systemd unit and starts the agent. "
+               "Kentik SE team: confirm the sign-up address takes a +tag, and the four capabilities' names."},
+    {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Start the labs", "art": "start",
+     "time": 10, "level": "Start here", "course": "get-connected",
+     "line": "Seven made-up devices in five sites, added to your portal and sending to it.",
+     "goal": "Save your portal's details on your host, start the lab network, and let it add itself to your portal.",
+     "find": ["Which sites and devices did it add?", "Is every device sending?",
+              "How long does a new portal take to show traffic?"],
+     "steps": [
+         "Optional, for NMS: in your portal, add an SNMP credential called `klab` (SNMP v2c, community `public`), "
+         "and note your agent's ID.",
+         {"cmd": "python3 lab.py portal set", "text": "Save your email, API token and region, and the NMS details if "
+          "you have them. Every new terminal gets them as environment variables."},
+         {"cmd": "sudo python3 lab.py up", "text": "Start the lab network. It adds its sites and devices to your portal."},
+         {"cmd": "python3 lab.py status", "text": "See the sites and their devices."},
+         "Leave it running. A new portal takes 15 to 20 minutes to show traffic.",
+     ],
+     "look": "lab.py up ends with \"Checked: all 7 devices and 5 sites are in your portal\", and status lists every "
+             "device sending.",
+     "stuck": "Kentik didn't take your details? Check them with python3 lab.py portal. Anything else: keep the message "
+              "on screen and ask your instructor. Running up again is safe.",
+     "key": "One command built the whole customer: sites, devices and traffic. Now the portal needs time to fill.",
+     "needs": ["agent"], "adds": ["devices"],
+     "answer": "lab.py up starts the lab network, then adds five sites and seven devices through the Kentik API, only "
+               "what's missing. With an agent ID and an SNMP credential's name it also sets up NMS for each device. "
+               "Collect anyone whose up didn't end with Checked: a token without write access, or a portal that "
+               "isn't ready yet. Kentik SE team: confirm in a trial portal that the API adds the devices and sites "
+               "(plan lookup, site types, hyphens in device names)."},
     {"id": "portal", "track": "setup", "engine": None, "label": "Setup", "title": "Connect your portal", "art": "portal",
      "time": 5, "level": "Start here", "course": "get-connected", "page": "portal",
-     "line": "Your portal's email and API token, so the site can set labs up and clean them away.",
+     "line": "Your portal's email and API token, so the labs can add their sites and devices.",
      "goal": "Give the lab site your portal's email and API token.",
      "find": [], "steps": [], "look": "", "stuck": "", "key": "", "needs": [], "adds": [], "answer": ""},
 
     # ---------------------------------------------------------------- get flow into Kentik
-    {"id": "lab-1", "track": "flow", "engine": 1, "label": "Lab 1", "art": "first-flows",
-     "time": 20, "level": "Start here", "course": "get-connected",
-     "line": "The customer is sending flow. Their portal is empty.",
-     "goal": "See the flow arrive, then onboard the three devices so Kentik shows their traffic.",
-     "find": ["Which devices are sending, and from which addresses?", "What does Kentik need to know about each one?",
-              "How do you prove the flow arrived?"],
+    {"id": "lab-1", "track": "flow", "engine": 1, "label": "Lab 1", "art": "first-look",
+     "time": 15, "level": "Start here", "course": "enrich-flow",
+     "line": "Your portal is filling up. Find out what's in it, and how it's organized.",
+     "goal": "Find the sites and devices the labs added, and see one site's traffic on its own.",
+     "find": ["Which devices are in your portal, and in which sites?", "Is every device sending traffic?",
+              "How do you see one site's traffic on its own?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py up && sudo python3 lab.py start 1", "text": "Start the made-up network and the lab."},
-         {"cmd": "sudo tcpdump -i lo -n -c 6 udp port 9995", "text": "Check that flow is arriving. Which addresses is it from?"},
-         {"cmd": "python3 lab.py agent", "text": "Run the agent's health check. Are your devices registered in Kentik yet?"},
-         "Onboard each device in your portal: its name and sending address, through your agent.",
+         {"cmd": "sudo python3 lab.py start 1", "text": "Open the ticket."},
+         "In your portal, find the devices the labs added. Which site is each one in?",
+         "In **Data Explorer**, show the last hour grouped by site. Then group by device.",
+         "Filter to one site. What changes in the chart?",
+         {"cmd": "sudo python3 lab.py check", "text": "Check that every device made it into your portal."},
      ],
-     "look": "Three devices in your portal, each showing traffic in **Data Explorer**.",
-     "stuck": "Need the devices' names? Ask the customer. No flow from one? Its sending IP in Kentik must match the "
-              "source address tcpdump shows.",
-     "key": "Onboarding is a conversation: you need facts from the customer before you can click anything.",
-     "needs": ["agent"], "adds": ["devices"],
-     "answer": "Nothing is wrong. Three devices send NetFlow v9 to 127.0.0.1:9995 and none is in Kentik yet. Add "
-               "edge-rtr-01 (10.1.0.1), core-sw-01 (10.1.0.2) and branch-rtr-01 (10.2.0.1). Collect who saw flow "
-               "first, and what tripped up the rest."},
+     "look": "Seven devices in five sites, each with traffic, and a chart of one site on its own.",
+     "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. A device missing? Run python3 lab.py onboard.",
+     "key": "The site isn't in the flow record: Kentik adds it from the device. Filter on a site, and all you see is "
+            "that site's.",
+     "needs": ["agent", "devices"], "adds": [],
+     "answer": "Nothing is wrong. lab.py up added five sites and seven devices: Lab network (edge-rtr-01 10.1.0.1, "
+               "core-sw-01 10.1.0.2, branch-rtr-01 10.2.0.1), Slow internet (slow-edge-01 10.11.0.1), DNS alert "
+               "(dns-edge-01 10.12.0.1), Website down (web-edge-01 10.13.0.1) and Branch outage (branch-edge-01 "
+               "10.14.0.1). Each site's trouble runs ten minutes in every thirty. Don't explain those yet: they are "
+               "the cases. Kentik SE team: confirm the dimension to group by site in Data Explorer."},
     {"id": "lab-2", "track": "flow", "engine": 2, "label": "Lab 2", "art": "still-nothing",
      "time": 10, "level": "Easy", "course": "lab-still-nothing",
      "line": "Devices added, export configured, and still no traffic.",
@@ -94,8 +126,8 @@ LABS = [     # type: List[Dict]
      "steps": [
          {"cmd": "sudo python3 lab.py start 2", "text": "Open the ticket."},
          "Ask the customer whatever you like. Notice what they're sure of and what they aren't.",
-         {"cmd": "sudo tcpdump -i lo -n -c 6 udp", "text": "Look at the flow yourself. Read the whole line: where "
-          "from, and where to."},
+         {"cmd": "sudo tcpdump -i lo -n -c 20 udp", "text": "Look at the flow yourself. Read the lab network's lines "
+          "(10.1 and 10.2): where from, and where to."},
          {"cmd": "sudo python3 lab.py check", "text": "Fix it, then check your work."},
      ],
      "look": "Check says the devices send to a port where something is listening, and traffic returns in your portal.",
@@ -113,7 +145,8 @@ LABS = [     # type: List[Dict]
      "steps": [
          {"cmd": "sudo python3 lab.py start 3", "text": "Open the ticket."},
          "Ask the customer which address each device sends from.",
-         {"cmd": "sudo tcpdump -i lo -n -c 9 udp port 9995", "text": "Now look. List the source addresses you really see."},
+         {"cmd": "sudo tcpdump -i lo -n -c 20 udp port 9995", "text": "Now look. List the lab network's source "
+          "addresses (10.1 and 10.2) you really see."},
          "Compare the two lists.",
          {"cmd": "sudo python3 lab.py check", "text": "Fix it on the router or in Kentik, then check."},
      ],
@@ -126,13 +159,14 @@ LABS = [     # type: List[Dict]
                "sending IP changes in Kentik. python3 lab.py agent shows the unmatched address: keep it for the debrief."},
     {"id": "lab-4", "track": "flow", "engine": 4, "label": "Lab 4", "art": "yesterday",
      "time": 12, "level": "Hard", "course": "lab-worked-yesterday",
-     "line": "Fine yesterday. This morning, no new flow from anything.",
+     "line": "Fine yesterday. This morning, no new flow from any of the three.",
      "goal": "Flow reaches the host and the agent is up. Find out why they never meet.",
      "find": ["Is flow still arriving at the host?", "Is the agent still listening?",
               "If both are true, what sits between them?"],
      "steps": [
          {"cmd": "sudo python3 lab.py start 4", "text": "Open the ticket."},
-         {"cmd": "sudo tcpdump -i lo -n -c 6 udp port 9995", "text": "Is flow arriving?"},
+         {"cmd": "sudo tcpdump -i lo -n -c 20 udp port 9995", "text": "Is flow arriving from the lab network (10.1 and "
+          "10.2)?"},
          {"cmd": "sudo ss -ulnp | grep 9995", "text": "Is the agent listening?"},
          {"cmd": "sudo python3 lab.py check", "text": "Find what sits between the two, remove it, then check."},
      ],
@@ -140,8 +174,9 @@ LABS = [     # type: List[Dict]
      "stuck": "Both look fine? Ask the customer what changed. Then the hints get more specific.",
      "key": "Arriving is not the same as delivered.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "One iptables rule tagged klab drops UDP 9995 on the host: tcpdump sees every packet, the agent gets "
-               "none, and the rule's counter climbs. Find it with sudo iptables -L INPUT -n -v --line-numbers and "
+     "answer": "One iptables rule tagged klab drops UDP 9995 from the lab network (10.0.0.0/14) on the host: tcpdump "
+               "sees every packet, the agent gets none of the lab network's, and the rule's counter climbs. The four "
+               "sites' routers keep sending, so their stories have no gap. Find it with sudo iptables -L INPUT -n -v --line-numbers and "
                "delete it. Putting the network back to healthy also clears it."},
     {"id": "lab-5", "track": "flow", "engine": 5, "label": "Lab 5", "art": "numbers",
      "time": 10, "level": "Medium", "course": "lab-numbers-wrong",
@@ -172,14 +207,16 @@ LABS = [     # type: List[Dict]
               "How much does the branch send to the HQ servers?"],
      "steps": [
          {"cmd": "sudo python3 lab.py start 0", "text": "Put the network back to healthy."},
-         "In **Data Explorer**: who are the top talkers? Which application moves the most bytes?",
+         "In **Data Explorer**, filter to the site `Lab network`. Who are the top talkers? Which application moves the "
+         "most bytes?",
          "Which destination has the most flows but almost no bytes? Why would that be?",
          "Filter to one device, `edge-rtr-01`. What leaves for the internet, and through which interface?",
          "How much traffic does the branch (`10.2.20.0/24`) send to the HQ servers (`10.1.60.0/24`)?",
-         "Switch to all devices. Why did the total for HQ users roughly double?",
+         "Switch to all three of its devices. Why did the total for HQ users roughly double?",
      ],
      "look": "A different table for each question, built by changing only the dimensions, the metric and the filters.",
-     "stuck": "Start every question from the same query and change one thing at a time.",
+     "stuck": "Start every question from the same query, filtered to the site Lab network, and change one thing "
+              "at a time.",
      "key": "Group by, measure, filter. Twelve questions, three moves.",
      "needs": ["agent", "devices"], "adds": [],
      "answer": "Top internet destination by bytes: software updates (192.0.2.80) or the shop (203.0.113.10). Top "
@@ -190,23 +227,24 @@ LABS = [     # type: List[Dict]
     # ---------------------------------------------------------------- cases
     {"id": "case-1", "track": "cases", "engine": 6, "label": "Case 1", "art": "crawling",
      "time": 20, "level": "Medium", "course": "case-crawling",
-     "line": "Phones are ringing. The ISP says it isn't them.",
+     "line": "Phones are ringing at one office. The ISP says it isn't them.",
      "goal": "Find what the traffic is, who is behind it, and what you'd tell the service desk.",
-     "find": ["What is filling the internet link?", "Is it one person, one site or everyone?",
+     "find": ["What is filling the internet link?", "Is it one person or everyone?",
               "What should change, and how will you know it worked?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 6", "text": "Start the case. Give it five minutes."},
-         "In **Data Explorer**, look at `edge-rtr-01` over the last 30 minutes. When did the total jump?",
+         {"cmd": "sudo python3 lab.py start 6", "text": "Open the case. Its trouble starts again now: give it five minutes."},
+         "In **Data Explorer**, filter to the site `Slow internet` and look at the last hour. When does the total jump?",
          "Group by destination address, then by destination port. What is everyone talking to?",
-         "Count the inside addresses involved. One laptop, one site, or everyone?",
+         "Count the inside addresses involved. One laptop, or everyone?",
          "Write one sentence for the service desk: what it is, who, and what to change.",
      ],
-     "look": "One destination taking most of the link, from many inside addresses at the same moment.",
-     "stuck": "Stay on one device, edge-rtr-01, so you count each conversation once.",
+     "look": "One destination taking most of the link, from many inside addresses at the same moment, every half hour.",
+     "stuck": "Stay on the one site and compare a quiet ten minutes with a busy one.",
      "key": "Group by turns \"how much\" into \"what\".",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Software updates from 192.0.2.80, pulled by nearly every user at both sites at once, for 30 minutes. "
-               "Spread or cache the updates."},
+     "answer": "Software updates from 192.0.2.80, pulled by nearly every user of the office (10.11.20.0/24) at once, "
+               "filling its 100 Mbps internet link on slow-edge-01 for ten minutes every half hour. Spread or cache "
+               "the updates."},
     {"id": "case-2", "track": "cases", "engine": 7, "label": "Case 2", "art": "dns-alert",
      "time": 20, "level": "Medium", "course": "case-dns",
      "line": "One laptop, one lookup, one alert. That's all security has.",
@@ -214,39 +252,68 @@ LABS = [     # type: List[Dict]
      "find": ["When did the laptop first talk to that address?", "How much data went out, and when?",
               "What did it touch inside before that?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 7", "text": "Start the case."},
-         "In **Data Explorer**, filter to source address `10.1.20.77` and widen the time range to the whole day.",
+         {"cmd": "sudo python3 lab.py start 7", "text": "Open the case."},
+         "In **Data Explorer**, filter to the site `DNS alert` and to source address `10.12.20.77`. Widen the time "
+         "range to the whole day.",
          "Group by destination address. Which destination is not one the other laptops use?",
-         "Look at that one destination over time. When did it start? What changed in the last few minutes?",
-         "What did the laptop talk to inside the network just before the big transfer?",
+         "Look at that one destination over time. When did it start? What happens every half hour?",
+         "What did the laptop talk to inside the network just before each big transfer?",
      ],
-     "look": "Hours of small, regular check-ins to one outside address, then a large transfer out, with an inside "
+     "look": "Hours of small, regular check-ins to one outside address, then large transfers out, each with an inside "
              "conversation just before it.",
      "stuck": "Filter on the destination 203.0.113.66 and group by source address to see who else talks to it.",
      "key": "DNS says what a host asked for. Flow says what it did next.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Small regular check-ins to 203.0.113.66 on port 443 since the lab network started; connections to "
-               "db-01 (10.1.60.40, port 5432) for three minutes, then a large upload to 203.0.113.66 for fifteen. The "
+     "answer": "Small regular check-ins to 203.0.113.66 on port 443 all day; in each trouble window, connections to "
+               "db-01 (10.12.60.40, port 5432) for three minutes, then a large upload to 203.0.113.66 for seven. The "
                "trail is hours older than the alert; data left; look at the database."},
     {"id": "case-3", "track": "cases", "engine": 8, "label": "Case 3", "art": "attack",
      "time": 15, "level": "Medium", "course": "case-attack",
-     "line": "The link is full, the web server stopped answering, and none of it looks like customers.",
+     "line": "The link is full, the web server stops answering, and none of it looks like customers.",
      "goal": "Describe the attack in one sentence: what, from where, at what.",
      "find": ["What is arriving, and from how many sources?", "What marks it out from normal traffic?",
               "What alert would have told you in the first minute?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 8", "text": "Start the case. Give it five minutes."},
-         "In **Data Explorer**, look at traffic arriving on `edge-rtr-01` from the internet. What is the top destination?",
+         {"cmd": "sudo python3 lab.py start 8", "text": "Open the case. Its trouble starts again now: give it five minutes."},
+         "In **Data Explorer**, filter to the site `Website down` and look at traffic arriving from the internet. "
+         "What is the top destination?",
          "Filter to that destination. Group by protocol and by source port. What stands out?",
          "Count the source addresses. Ten? Hundreds?",
          "Write the one sentence a provider or a mitigation tool would need.",
      ],
      "look": "One inside address receiving one kind of packet from many outside addresses.",
-     "stuck": "Compare with the same view from an hour ago. What is there now that wasn't there then?",
+     "stuck": "Compare with a quiet ten minutes on the same site. What is there now that wasn't there then?",
      "key": "An attack looks like nothing else: many sources, one target, one kind of packet.",
      "needs": ["agent", "devices"], "adds": [],
      "answer": "A UDP flood from source port 53 (a DNS reflection pattern) from hundreds of outside addresses to web-01 "
-               "(10.1.60.10), arriving through edge-rtr-01, for 30 minutes. Then build the alert that catches it."},
+               "(10.13.60.10), arriving through web-edge-01, ten minutes in every thirty. Then build the alert that "
+               "catches it."},
+    {"id": "case-4", "track": "cases", "engine": 12, "label": "Case 4", "art": "outage",
+     "time": 20, "level": "Medium", "course": "case-outage",
+     "line": "The branch drops for a minute, then crawls, then it's fine. Again and again.",
+     "goal": "Explain what happens at the branch each time, with evidence from flow, NMS, syslog and traps.",
+     "find": ["When does it start, and how long does it last?", "Where does the branch's traffic go while it crawls?",
+              "What does the router itself say at those moments?"],
+     "steps": [
+         {"cmd": "sudo python3 lab.py start 12", "text": "Open the case. Its trouble starts again now: give it five minutes."},
+         "In **Data Explorer**, filter to the site `Branch outage` and look at the last hour. When does the traffic "
+         "change?",
+         "Group by interface. What happens on each one at those moments?",
+         "Open the router in NMS: how is each interface doing, and how full does each one run?",
+         "Look at the router's syslog and traps around the same minutes. What do they say?",
+         "Write two sentences for the branch manager: what happens, and what should change.",
+     ],
+     "look": "A minute where the branch's traffic stops, a stretch where it crawls, and the router's own messages at "
+             "exactly those minutes.",
+     "stuck": "Line up the clocks: the flow chart, the NMS graphs and the messages all show the same minutes.",
+     "key": "Flow shows where the traffic went. SNMP, syslog and traps say why. Together they tell the whole story.",
+     "needs": ["agent", "devices"], "adds": [],
+     "answer": "The main WAN link (Gi0/0/0, MPLS, 100 Mbps) goes down for ten minutes every half hour: one minute "
+               "with no traffic, then everything moves to the 20 Mbps LTE backup (Gi0/0/1), which runs full. Syslog "
+               "(%LINK-3-UPDOWN, %LINEPROTO-5-UPDOWN) and traps (linkDown, linkUp) mark both changes; NMS shows the "
+               "link down and the backup near 97%. Fix: ask the provider about the main link, and a bigger backup or "
+               "QoS so the important apps fit. NMS needs the agent ID and SNMP credential at setup. Kentik SE team: "
+               "confirm syslog and traps show for these devices in a student portal."},
     {"id": "overnight", "track": "cases", "engine": 9, "label": "Overnight", "art": "overnight",
      "time": 10, "level": "Easy", "course": "overnight", "arm": True,
      "line": "Arm it in the evening. In the morning, a ticket about the night.",
@@ -277,7 +344,8 @@ LABS = [     # type: List[Dict]
      "steps": [
          {"cmd": "sudo python3 lab.py start 10", "text": "Start the case. Give it ten minutes while you plan."},
          "Decide your three moves before you click: what to group by, what to measure, what to filter.",
-         "Find it in your own portal. Use anything from the last two days, including AI Advisor.",
+         "Find it in your own portal, on the site `Lab network`. Use anything from the last two days, including AI "
+         "Advisor.",
          "Work out which system it is, where the traffic goes, and when it started.",
          "Write your two sentences for the CIO.",
      ],
@@ -299,19 +367,20 @@ LABS = [     # type: List[Dict]
      "goal": "Turn the query that found the attack into an alert policy.",
      "find": ["What is normal for this server?", "Where should the line go?", "Does the alert clear when the attack stops?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 8", "text": "Make sure Case 3's traffic is running."},
+         {"cmd": "sudo python3 lab.py start 8", "text": "Start Case 3's traffic again now. It runs for ten minutes."},
          "In your portal, open the alerting section and start a new alert policy for traffic.",
-         "Give it the query from Case 3: traffic to destination `10.1.60.10`, measured in bits per second.",
+         "Give it the query from Case 3: traffic to destination `10.13.60.10`, measured in bits per second.",
          "Set a threshold well above the server's normal traffic and well below the attack.",
          "Make it fire after a few minutes above the line, save it, and watch for the alert.",
-         {"cmd": "sudo python3 lab.py start 0", "text": "When your alert has fired, stop the attack. Does the alert clear?"},
+         "When the attack stops, ten minutes after it started, does the alert clear?",
      ],
      "look": "An active alert naming web-01, which clears a few minutes after the attack stops.",
      "stuck": "Check the server's normal and attack traffic in **Data Explorer** first, and put your line between them.",
      "key": "You found it by looking. An alert finds it for you, in the first minute.",
      "needs": ["agent", "devices"], "adds": ["alert-policy"],
-     "answer": "The attack is still running, so a well-built policy fires while they watch. Kentik SE team: confirm "
-               "students' portals include alerting."},
+     "answer": "The attack runs ten minutes from the start command (and every half hour on the clock), so a "
+               "well-built policy fires while they watch, then clears. Kentik SE team: confirm students' portals "
+               "include alerting."},
     {"id": "nms", "track": "platform", "engine": 11, "label": "NMS", "art": "nms",
      "time": 30, "level": "Medium", "course": "lab-nms",
      "line": "The customer turned SNMP on and added the host. No metrics appear.",
@@ -361,15 +430,14 @@ LABS = [     # type: List[Dict]
      "find": ["Does its answer match yours?", "What did it miss?", "What changes when it knows your network?"],
      "steps": [
          {"cmd": "sudo python3 lab.py start 6", "text": "Start Case 1's traffic again and give it five minutes."},
-         "Ask AI Advisor: \"The internet link on edge-rtr-01 is full. What is using it, who is behind it, and since when?\"",
+         "Ask AI Advisor: \"The internet link on slow-edge-01 is full. What is using it, who is behind it, and since when?\"",
          "Read its plan and its queries. Does the answer match what you found yesterday? What did it miss?",
-         "Add to the custom network context: `10.1.20.0/24` is HQ users, `10.2.20.0/24` is branch users, "
-         "`10.1.60.0/24` is HQ servers. Ask again.",
+         "Add to the custom network context: `10.11.20.0/24` is the office's users, and `slow-edge-01`'s "
+         "GigabitEthernet0/0/0 is its 100 Mbps internet link. Ask again.",
          "Turn the session into a runbook called \"Full internet link\". Read the steps it wrote.",
-         {"cmd": "sudo python3 lab.py start 0", "text": "Put the network back to healthy."},
      ],
-     "look": "An answer that matches what you found in Case 1, names the user networks, and a saved runbook you could "
-             "hand to a colleague.",
+     "look": "An answer that matches what you found in Case 1, names the office's users, and a saved runbook you "
+             "could hand to a colleague.",
      "stuck": "If the answer is vague, give it the device name and a time range in the question.",
      "key": "Check the work: the plan and the queries are the evidence.",
      "needs": ["agent", "devices"], "adds": ["network-context", "runbook"],
@@ -380,7 +448,7 @@ LABS = [     # type: List[Dict]
 # What each kind of thing a lab adds is called on the site, and whether a reset can take it out.
 ADDS = {
     "agent": "your Universal Agent",
-    "devices": "the lab's three devices",          # not their names: lab 1 gets those from the customer
+    "devices": "the labs' seven devices and their five sites",
     "device-setting": "the change you made to core-sw-01",   # not what it is: that would give lab 5 away
     "alert-policy": "the alert policy you built",
     "nms-device": "this host as a device in NMS",
