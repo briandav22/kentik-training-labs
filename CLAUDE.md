@@ -6,7 +6,7 @@ Students clone the public repo `briandav22/kentik-training-labs`, a copy of this
 
 ## What this is
 
-`python3 lab.py` plays a made-up customer on a student's Linux host: seven devices in five sites send NetFlow v9 from loopback aliases to the Universal Agent on `127.0.0.1:9995`, which forwards to the student's own Kentik portal; run as root, each also answers SNMP on its own address and sends syslog and traps. In each lab the student is the SE and the lab plays the customer.
+`python3 lab.py` plays a made-up customer on a student's Linux host: seven devices in five sites send NetFlow v9 from loopback aliases to the Universal Agent on `127.0.0.1:9995`, which forwards to the student's own Kentik portal; run as root, each also answers SNMP on its own address and sends syslog, and the Branch outage router sends traps when its link changes. In each lab the student is the SE and the lab plays the customer.
 
 Brian, Dec 4, 2026: a new portal takes 15 to 20 minutes to fill, so the class sets up first. `lab.py up` starts everything and adds the sites and devices to the student's portal through the Kentik API (email and token from the environment or `~/.kentik.env`), then the course teaches while it fills. Each site is one use case to filter on in Data Explorer: the Lab network (the labs' own three devices, which labs 1 to 5, 9 and 10 change), and four sites whose names are their symptoms, one router each, with their trouble for ten minutes in every thirty: Slow internet (case 1, lab 6), DNS alert (case 2, lab 7), Website down (case 3, lab 8) and Branch outage (case 4, lab 12, which needs flow, NMS, syslog and traps together).
 
