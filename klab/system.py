@@ -31,12 +31,17 @@ def alias_cmds(remove: bool = False) -> List[List[str]]:
     return out
 
 
+# What ip says when an address is already there, or already gone: old iproute2 (Ubuntu 14.04), then newer.
+ALREADY = ("File exists", "Cannot assign", "already assigned", "Address not found")
+
+
 def aliases(remove: bool = False) -> List[str]:
-    """Add or remove the devices' addresses on loopback. Returns the problems, if any."""
+    """Add or remove the devices' addresses on loopback. Returns the problems, if any. An address that is already
+    there (or already gone) is no problem, so up can run on a network that is up."""
     problems = []
     for c in alias_cmds(remove):
         rc, msg = _run(c)
-        if rc and "File exists" not in msg and "Cannot assign" not in msg:
+        if rc and not any(a in msg for a in ALREADY):
             problems.append("%s: %s" % (" ".join(c), msg or "failed"))
     return problems
 

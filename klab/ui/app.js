@@ -195,8 +195,9 @@
     }
     const open = st.open_id && labById(st.open_id);
     if (open) el.append(pill('lab', open.label + ' open', '#/lab/' + open.id, 'Go to the open lab'));
-    el.append(pill(st.network ? 'good' : '', st.network ? 'Lab network running' : 'Lab network stopped', null,
-      st.network ? 'The made-up devices are sending flow' : 'Launch a lab to start it'));
+    const sflow = st.flow === 'sflow';
+    el.append(pill(st.network ? 'good' : '', st.network ? 'Lab network running' + (sflow ? ' (sFlow)' : '') : 'Lab network stopped', null,
+      st.network ? 'The made-up devices are sending ' + (sflow ? 'sFlow' : 'NetFlow') : 'Launch a lab to start it'));
     el.append(pill(st.listening ? 'good' : 'warn', st.listening ? 'Agent on UDP ' + st.agent_port : 'Nothing on UDP ' + st.agent_port,
       null, st.listening ? 'A program, your agent, is listening for flow' : 'Is your Universal Agent installed and running?'));
     const pc = st.portal || {};

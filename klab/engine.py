@@ -3,6 +3,9 @@
 The labs' three devices send what a lab tells them to (port, address, sampling). The four sites' routers always
 send to the agent's flow port, unsampled. Every device also answers SNMP on its own address with counters from the
 traffic it really carried (when the engine runs as root, which port 161 needs), and sends syslog and traps.
+
+st["flow"] picks how every device exports: "netflow" (NetFlow v9, the default) or "sflow" (sFlow v5, each device
+sampling at its own rate, sflow.RATES). A change takes effect within a second.
 """
 import json
 import os
@@ -12,7 +15,7 @@ import sys
 import time
 from typing import Dict, Optional
 
-from . import events, site, sites, snmpsim, state, traffic
+from . import events, sflow, site, sites, snmpsim, state, traffic
 from .netflow import Exporter
 
 
@@ -21,7 +24,7 @@ class Engine:
 
     def __init__(self, seed: Optional[int] = None, log=None, sender: Optional[events.Sender] = None):
         self.rng = random.Random(seed)
-        self.exporters = {}             # device -> (source address, Exporter)
+        self.exporters = {}             # device -> ((source address, "netflow" or "sflow"), exporter)
         self.window = []                # (time, {device: true bits}, {device: sent bits}), the last minute
         self.since = time.time()
         self.errors = {}
@@ -34,20 +37,27 @@ class Engine:
         self.events = sender            # syslog and traps, or None
         self.snmp = None                # a snmpsim.Server, once main() starts one
         self.agent_port = site.AGENT_PORT  # where the sites' routers send, whatever a lab does to the other three
+        self.flow = "netflow"           # what the devices sent in the last tick: "netflow" or "sflow"
 
-    def _exporter(self, device: str, st: Dict) -> Optional[Exporter]:
+    def _exporter(self, device: str, st: Dict):
+        """The device's exporter, NetFlow or sFlow as st["flow"] says, sending from the address a lab gives it."""
         if device in site.DEVICES:
-            ip = site.DEVICES[device][st["source"].get(device, "ip")]
+            addr = site.DEVICES[device][st["source"].get(device, "ip")]
         else:
-            ip = self.devices[device]["ip"]
-        ip = ip if st.get("bind", True) else None
+            addr = self.devices[device]["ip"]
+        ip = addr if st.get("bind", True) else None
+        kind = "sflow" if st.get("flow") == "sflow" else "netflow"
         have = self.exporters.get(device)
-        if have and have[0] == ip:
+        if have and have[0] == (ip, kind):
             return have[1]
         if have:
             have[1].close()
         try:
-            ex = Exporter(device, ip, source_id=1 + list(self.devices).index(device))
+            if kind == "sflow":
+                ex = sflow.Exporter(device, ip, addr, sflow.rate(device), rng=self.rng,
+                                    own_mac=lambda idx, name=device: snmpsim.mac(name, idx))
+            else:
+                ex = Exporter(device, ip, source_id=1 + list(self.devices).index(device))
         except OSError as e:
             if self.errors.get(device) != ip:
                 self.log("%s can't send from %s (%s). Is the loopback alias there? Run: sudo python3 lab.py up"
@@ -56,8 +66,26 @@ class Engine:
             self.exporters.pop(device, None)
             return None
         self.errors.pop(device, None)
-        self.exporters[device] = (ip, ex)
+        self.exporters[device] = ((ip, kind), ex)
         return ex
+
+    def _ifs(self, device: str) -> Dict:
+        """The device's interfaces for an sFlow counter sample: ifIndex -> (speed, up, counters)."""
+        return {idx: (speed, self.link.get((device, idx), (1, 0))[0] == 1,
+                      self.counters.get((device, idx), [0, 0, 0, 0]))
+                for idx, (_, speed, _) in self.devices[device]["ifs"].items()}
+
+    def _send(self, device: str, records, now: float, to, st: Dict):
+        """Export one interval's records. Returns (what was sent: records with NetFlow, samples with sFlow; the bits
+        the collector will count: the records' own with NetFlow, the samples times the sampling rate with sFlow)."""
+        ex = self._exporter(device, st)
+        if isinstance(ex, sflow.Exporter):
+            before = ex.sent_flows
+            ex.send(records, now, to, self._ifs(device))
+            return ex.sent_flows - before, ex.estimate_bits
+        if ex:
+            ex.send(records, now, to)
+        return (len(records) if ex else 0), traffic.bits(records)
 
     def _count(self, device: str, records) -> None:
         """What the device's interface counters would say: every byte in on one interface and out on another."""
@@ -88,7 +116,7 @@ class Engine:
                                          int((now - self.boot[name]) * 100) & 0xFFFFFFFF, now)
 
     def tick(self, interval: float, now: float, st: Dict) -> int:
-        """Send one interval's flows. Returns the number of records sent."""
+        """Send one interval's flows. Returns the number of records sent (with sFlow, the number of samples)."""
         collector = (st.get("collector", "127.0.0.1"), int(st["port"]))
         agent = (st.get("collector", "127.0.0.1"), self.agent_port)
         sent = 0
@@ -99,22 +127,20 @@ class Engine:
         self.window.append((now, true_bits, sent_bits))
         while self.window and self.window[0][0] < now - self.WINDOW:
             self.window.pop(0)
+        self.flow = "sflow" if st.get("flow") == "sflow" else "netflow"
+        sampling = self.flow == "netflow"       # a lab's NetFlow sampling; sFlow devices sample at their own rate
         for device, records in flows.items():
             true_bits[device] = traffic.bits(records)
             self._count(device, records)
-            records = traffic.sample(records, int(st["sample"].get(device, 1)), self.rng)
-            sent_bits[device] = traffic.bits(records)
-            ex = self._exporter(device, st)
-            if ex:
-                ex.send(records, now, collector)
-                sent += len(records)
+            if sampling:
+                records = traffic.sample(records, int(st["sample"].get(device, 1)), self.rng)
+            n, sent_bits[device] = self._send(device, records, now, collector, st)
+            sent += n
         for device, records in sites.generate(interval, now, self.rng, st.get("sites")).items():
-            true_bits[device] = sent_bits[device] = traffic.bits(records)
+            true_bits[device] = traffic.bits(records)
             self._count(device, records)
-            ex = self._exporter(device, st)
-            if ex:
-                ex.send(records, now, agent)
-                sent += len(records)
+            n, sent_bits[device] = self._send(device, records, now, agent, st)
+            sent += n
         for device, b in true_bits.items():
             self.load[device] = b / max(interval, 0.001)
         self._links(now, st)
@@ -135,7 +161,7 @@ class Engine:
     def stats(self, now: float) -> Dict:
         """Rates over the last minute, so they follow a lab or a case as soon as it starts."""
         secs = max(1.0, min(self.WINDOW, now - self.since))
-        out = {"updated": now, "since": self.since,
+        out = {"updated": now, "since": self.since, "flow": self.flow,
                "devices": {d: {"flows": (self.exporters[d][1].sent_flows if d in self.exporters else 0),
                                "true_bps": int(sum(t.get(d, 0) for _, t, _ in self.window) / secs),
                                "sent_bps": int(sum(s.get(d, 0) for _, _, s in self.window) / secs)}

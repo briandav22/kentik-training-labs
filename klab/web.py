@@ -86,7 +86,8 @@ def status() -> Dict:
                 "running": sc["start"] <= now < sc["end"], "finished": now >= sc["end"]}
     return {
         "root": is_root(), "linux": sys.platform.startswith("linux"),
-        "network": bool(pid), "open": n, "open_id": open_lab["id"] if open_lab else None,
+        "network": bool(pid), "flow": st.get("flow", "netflow"), "open": n,
+        "open_id": open_lab["id"] if open_lab else None,
         "open_title": labs.LABS[n]["title"] if n else None, "case": case,
         # Whether the agent is up on its own port, never the port the lab's devices send to: that, and how much
         # each device sends, would give labs 2 and 5 away. lab.py status --reveal has them, for the instructor.
@@ -128,7 +129,7 @@ def launch(lab: Dict, when: Optional[str] = None) -> Dict:
                 "output": "The site isn't running with sudo, so it can't launch labs. Run this in a terminal:\n  " + cmd}
     outputs = []
     if not cli._pid():
-        r = run(cli.cmd_up)
+        r = run(cli.cmd_up, no_portal=True, flow=None)     # the site changes nothing in the portal
         # up's own "Next: ..." line is for the terminal; here the next step is the lab being launched.
         outputs.append("\n".join(x for x in r["output"].splitlines() if not x.startswith("Next:")))
         if not r["ok"]:
@@ -261,7 +262,7 @@ class LabSite(object):
             if not lab or topic not in labs.QUESTIONS:
                 return self._json(400, {"error": "Ask about one of: " + ", ".join(labs.QUESTIONS)})
             n = lab["engine"] or 0
-            return self._json(200, {"q": labs.QUESTIONS[topic], "a": labs.answer(n, topic),
+            return self._json(200, {"q": labs.QUESTIONS[topic], "a": labs.answer(n, topic, state.load().get("flow", "netflow")),
                                     "who": labs.CUSTOMER.split(",")[0]})
         if route == ("POST", "/api/launch"):
             if not lab:

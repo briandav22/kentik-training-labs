@@ -4,14 +4,16 @@ import getpass
 import os
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import time
 from typing import Dict, List, Optional
 
-from . import labs, netflow, site, sites, snmp, state, system, traffic
+from . import labs, netflow, sflow, site, sites, snmp, state, system, traffic
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FLOWS = {"netflow": "NetFlow v9", "sflow": "sFlow"}
 
 
 def _pid() -> Optional[int]:
@@ -53,12 +55,23 @@ def cmd_up(args) -> int:
     if problems:
         print("Couldn't add the devices' addresses to loopback:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 1
+    os.makedirs(state.home(), exist_ok=True)
+    st = state.load()
+    was = st.get("flow", "netflow")
+    flow = getattr(args, "flow", None) or was        # NetFlow unless asked; a choice stays until it's changed
+    if flow != was or not os.path.exists(state.path("state.json")):
+        st["flow"] = flow
+        if flow == "sflow" and st.get("lab") == 5:
+            st["lab"], st["sample"] = 0, state.baseline()["sample"]
+            print("Lab 5 only works when the lab network sends NetFlow, so it is closed now.")
+        state.save(st)
     if _pid():
-        print("The lab network is already running. See: python3 lab.py status")
+        if flow != was:
+            print("The lab network is running. Its devices send %s from now on, instead of %s."
+                  % (FLOWS[flow], FLOWS[was]))
+        else:
+            print("The lab network is already running, sending %s. See: python3 lab.py status" % FLOWS[flow])
     else:
-        os.makedirs(state.home(), exist_ok=True)
-        if not os.path.exists(state.path("state.json")):
-            state.save(state.baseline())
         log = open(state.path("sender.log"), "a")
         p = subprocess.Popen([sys.executable, "-m", "klab.engine"], cwd=ROOT, stdout=log, stderr=log,
                              stdin=subprocess.DEVNULL, start_new_session=True)
@@ -68,9 +81,9 @@ def cmd_up(args) -> int:
         if p.poll() is not None:
             print("The sender stopped straight away. See %s" % state.path("sender.log"), file=sys.stderr)
             return 1
-        print("The lab network is up: %d devices in %d sites are sending flow."
-              % (len(sites.devices()), len(sites.site_names())))
-    if args.no_portal:
+        print("The lab network is up: %d devices in %d sites are sending %s."
+              % (len(sites.devices()), len(sites.site_names()), FLOWS[flow]))
+    if getattr(args, "no_portal", False):
         return 0
     from . import onboard, portal
     cfg = portal.load()
@@ -79,7 +92,7 @@ def cmd_up(args) -> int:
               "  python3 lab.py portal set\n  sudo python3 lab.py up")
         return 0
     print()
-    if not onboard.onboard(cfg):
+    if not onboard.onboard(cfg, flow=flow, switched=flow != was):
         print("\nThe lab network runs anyway. When that's fixed:  python3 lab.py onboard")
         return 1
     print("\nA new portal takes 15 to 20 minutes to show the devices' traffic. Meanwhile:  python3 lab.py status")
@@ -90,10 +103,11 @@ def cmd_onboard(args) -> int:
     """Add the labs' sites and devices to your portal (only what's missing), or show what would be sent."""
     from . import onboard, portal
     cfg = portal.load()
+    flow = state.load().get("flow", "netflow")
     if args.dry_run:
-        onboard.dry_run(cfg)
+        onboard.dry_run(cfg, flow=flow)
         return 0
-    return 0 if onboard.onboard(cfg, update=args.update) else 1
+    return 0 if onboard.onboard(cfg, update=args.update, flow=flow) else 1
 
 
 def cmd_down(args) -> int:
@@ -114,7 +128,9 @@ def cmd_down(args) -> int:
     if st.get("snmp"):
         problem = snmp.configure(False) or problem
     system.aliases(remove=True)
-    state.save(state.baseline())
+    clean = state.baseline()
+    clean["flow"] = st.get("flow", "netflow")       # NetFlow or sFlow is a choice, not something a lab left behind
+    state.save(clean)
     for name in ("sender.pid", "stats.json"):
         try:
             os.remove(state.path(name))
@@ -133,8 +149,13 @@ def cmd_start(args) -> int:
         print("No lab %d. See: python3 lab.py labs" % args.lab, file=sys.stderr)
         return 1
     old = state.load()
+    if args.lab == 5 and old.get("flow") == "sflow":
+        print("Lab 5 only works when the lab network sends NetFlow. Switch to it, then start the lab:\n"
+              "  sudo python3 lab.py up --flow netflow\n  sudo python3 lab.py start 5", file=sys.stderr)
+        return 1
     st = state.baseline()
     st["collector"], st["bind"] = old.get("collector", "127.0.0.1"), old.get("bind", True)
+    st["flow"] = old.get("flow", "netflow")
     st["sites"] = dict(old.get("sites") or {})           # the sites keep their clocks whatever the lab
     st["lab"] = args.lab
     if args.lab:
@@ -230,13 +251,14 @@ def cmd_labs(args) -> int:
 
 
 def cmd_ask(args) -> int:
-    n = state.load()["lab"]
+    st = state.load()
+    n = st["lab"]
     if not args.topic:
         print("What do you want to ask the customer?")
         for t, q in labs.QUESTIONS.items():
             print("  python3 lab.py ask %-9s %s" % (t, q))
         return 0
-    print("%s: %s" % (labs.CUSTOMER.split(",")[0], labs.answer(n, args.topic)))
+    print("%s: %s" % (labs.CUSTOMER.split(",")[0], labs.answer(n, args.topic, st.get("flow", "netflow"))))
     return 0
 
 
@@ -320,20 +342,26 @@ def cmd_status(args) -> int:
     st, stats, pid = state.load(), state.read_json("stats.json"), _pid()
     n = st["lab"]
     now = time.time()
-    print("Lab network: %s" % ("running" if pid else "stopped  (sudo python3 lab.py up)"))
+    sflow_on = st.get("flow") == "sflow"
+    print("Lab network: %s" % ("running, sending %s" % FLOWS[st.get("flow", "netflow")] if pid
+                               else "stopped  (sudo python3 lab.py up)"))
     print("Open lab:    %s" % ("%d, %s" % (n, labs.LABS[n]["title"]) if n else "none"))
     if pid:
         for line in _sites_lines(st, now):
             print(line)
     if pid and stats:
         print("Sending for: %s" % _age(stats["updated"] - stats["since"]))
+        sent_sflow = stats.get("flow") == "sflow"
         for d, s in stats["devices"].items():
-            print("  %-14s %7d flow records sent" % (d, s["flows"]))
+            print("  %-14s %7d %s" % (d, s["flows"], "sFlow samples sent (1 packet in %d)" % sflow.rate(d)
+                                      if sent_sflow else "flow records sent"))
     if args.reveal:
         print("\nFor the instructor (this gives the lab away):")
         print("  devices send to   %s:%d" % (st["collector"], st["port"]))
         for d in site.DEVICES:
-            print("  %-14s from %-10s sampling 1 in %d" % (d, site.DEVICES[d][st["source"][d]], st["sample"][d]))
+            print("  %-14s from %-10s sampling 1 in %d%s" % (d, site.DEVICES[d][st["source"][d]],
+                                                           sflow.rate(d) if sflow_on else st["sample"][d],
+                                                           " (sFlow, in every sample)" if sflow_on else ""))
         print("  firewall rule     %s" % ("present" if system.firewall_present(int(st["port"])) else "absent"))
         sc = st.get("scenario")
         if sc:
@@ -357,7 +385,7 @@ def cmd_status(args) -> int:
 
 
 def cmd_listen(args) -> int:
-    """A stand-in for the Universal Agent, for testing the lab without one."""
+    """A stand-in for the Universal Agent, for testing the lab without one. Decodes NetFlow v9 and sFlow."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.bind(("0.0.0.0", args.port))
@@ -368,29 +396,37 @@ def cmd_listen(args) -> int:
     print("Listening on UDP %d. Ctrl-C to stop." % args.port)
     templates, seen, end = {}, {}, (time.time() + args.seconds if args.seconds else None)
     last = time.time()
+
+    def line(key, c):
+        return "%s: %d packets, %d %s" % (key[0], c[2], c[0], "samples" if key[1] == "sflow" else "flows")
     try:
         while end is None or time.time() < end:
             try:
                 pkt, (src, _) = s.recvfrom(65535)
-                _, recs = netflow.decode(pkt, templates)
-                c = seen.setdefault(src, [0, 0, 0])
-                c[0] += len(recs)
-                c[1] += sum(r["bytes"] for r in recs)
+                if sflow.is_sflow(pkt):
+                    got = [x for x in sflow.decode(pkt)["samples"] if x["type"] == "flow"]
+                    kind, size = "sflow", sum(x["frame_length"] * x["rate"] for x in got)
+                else:
+                    _, got = netflow.decode(pkt, templates)
+                    kind, size = "netflow", sum(r["bytes"] for r in got)
+                c = seen.setdefault((src, kind), [0, 0, 0])
+                c[0] += len(got)
+                c[1] += size
                 c[2] += 1
             except socket.timeout:
                 pass
-            except ValueError:
+            except (ValueError, struct.error):
                 continue
             if time.time() - last >= 5:
                 last = time.time()
-                print("  " + ("   ".join("%s: %d packets, %d flows" % (k, v[2], v[0]) for k, v in sorted(seen.items()))
-                              or "nothing yet"))
+                print("  " + ("   ".join(line(k, v) for k, v in sorted(seen.items())) or "nothing yet"))
     except KeyboardInterrupt:
         pass
     for k, v in sorted(seen.items()):
-        print("%-16s %d packets, %d flows, %d bytes" % (k, v[2], v[0], v[1]))
+        print("%-16s %s, %d bytes%s" % (k[0], line(k, v).split(": ", 1)[1], v[1],
+                                         " (samples times their rate)" if k[1] == "sflow" else ""))
     if seen and not any(v[0] for v in seen.values()):
-        print("Packets arrived but no flows were decoded yet: a device sends its template every 30 seconds.")
+        print("Packets arrived but no flows were decoded yet: a NetFlow device sends its template every 30 seconds.")
     if not seen:
         print("Nothing arrived.")
     return 0
@@ -455,6 +491,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub = p.add_subparsers(dest="cmd")
     s = sub.add_parser("up", help="start the lab network and add it to your portal (sudo)")
     s.add_argument("--no-portal", action="store_true", help="start it, but don't add anything to your portal")
+    s.add_argument("--flow", choices=sorted(FLOWS),
+                   help="what every device sends: netflow (NetFlow v9, the default) or sflow (sFlow, sampled). "
+                        "Kept until you change it; on a running network it switches at once")
     s.set_defaults(fn=cmd_up)
     sub.add_parser("down", help="stop it and clean up this host (sudo)").set_defaults(fn=cmd_down)
     s = sub.add_parser("status", help="is it running, and which lab is open")

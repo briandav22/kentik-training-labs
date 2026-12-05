@@ -1,6 +1,6 @@
 # Kentik training labs
 
-Hands-on labs for the Kentik training course. They live in the course's repo, in `labs/` (since Dec 3, 2026), and the course serves them at `/labs/`: the **Labs** button at the top right of the course. Students get this folder on their lab hosts from the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), a copy of it, since the course repo is private. One command plays a made-up customer on your Linux host: seven devices in five sites send real NetFlow, SNMP, syslog and traps to the Kentik Universal Agent on the same host, and from there into your own Kentik portal. The same command adds those sites and devices to your portal through the Kentik API.
+Hands-on labs for the Kentik training course. They live in the course's repo, in `labs/` (since Dec 3, 2026), and the course serves them at `/labs/`: the **Labs** button at the top right of the course. Students get this folder on their lab hosts from the public repo [kentik-training-labs](https://github.com/briandav22/kentik-training-labs), a copy of it, since the course repo is private. One command plays a made-up customer on your Linux host: seven devices in five sites send real NetFlow (or sFlow), SNMP, syslog and traps to the Kentik Universal Agent on the same host, and from there into your own Kentik portal. The same command adds those sites and devices to your portal through the Kentik API.
 
 In every lab you are the SE and the lab plays the customer. A ticket arrives. You ask questions, look at the host, fix what's wrong, and confirm it in Kentik.
 
@@ -31,9 +31,9 @@ python3 lab.py status           # the sites, their routers, and what each device
 |---|---|
 | `sudo bash install-agent.sh` | Installs the Universal Agent on an upstart host (Ubuntu 14.04): paste the install command from your portal |
 | `python3 lab.py portal set` | Saves your Kentik email, API token, region and, for NMS, your agent's ID and SNMP credential name; then tests them |
-| `sudo python3 lab.py up` | Starts the network (seven devices in five sites) and adds it to your portal. `up --no-portal` only starts it |
+| `sudo python3 lab.py up` | Starts the network (seven devices in five sites) and adds it to your portal. `up --no-portal` only starts it; `up --flow sflow` makes every device send sFlow instead of NetFlow ([below](#netflow-or-sflow)) |
 | `python3 lab.py onboard` | Adds the sites and devices to your portal on its own. `--dry-run` prints what it would send; `--update` sets the devices back to how the labs add them |
-| `python3 lab.py status` | Whether the network is running, which lab is open, and each site's clock |
+| `python3 lab.py status` | Whether the network is running and what it sends, which lab is open, and each site's clock |
 | `python3 lab.py labs` | Lists the labs |
 | `sudo python3 lab.py start <n>` | Opens lab n and shows its ticket. `start 0` is a healthy network |
 | `python3 lab.py ticket` | Shows the open ticket again |
@@ -114,9 +114,42 @@ Lab 1 is a tour: nothing is wrong. Labs 2 to 5 are about getting flow into Kenti
 
 ## How it works
 
-Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 from each address to the agent on `127.0.0.1`. Run as root, every device also answers SNMP v1 and v2c on its own address (UDP 161, community `public`: the system group, the interface tables with counters from the traffic it really carried, and a CPU and memory), and sends syslog (UDP 514) to the agent from its address; the Branch outage router also sends SNMP traps (UDP 162) when its link goes down and comes back. If something else already holds port 161 on an address, that device skips SNMP and the sender's log says so. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added.
+Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 (or sFlow, below) from each address to the agent on `127.0.0.1`. Run as root, every device also answers SNMP v1 and v2c on its own address (UDP 161, community `public`: the system group, the interface tables with counters from the traffic it really carried, and a CPU and memory), and sends syslog (UDP 514) to the agent from its address; the Branch outage router also sends SNMP traps (UDP 162) when its link goes down and comes back. If something else already holds port 161 on an address, that device skips SNMP and the sender's log says so. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added.
 
 `lab.py up` then adds five sites and the seven devices to your portal through the Kentik API (the Site and Device APIs), each device in its site, sending from its address, with NMS polling through your agent if you gave its ID and an SNMP credential's name. It only adds: nothing in your portal is changed or removed.
+
+## NetFlow or sFlow
+
+Every device sends NetFlow v9 unless you ask for sFlow. `sudo python3 lab.py up --flow sflow` makes all seven send sFlow version 5 instead, and `--flow netflow` switches back. On a running network the switch takes effect within a second. The choice stays until you change it, through `down` and `up` too, so the devices keep matching the sample rate your portal has for them. Both go to the agent's flow port, UDP 9995: the Universal Agent's Flow Proxy takes NetFlow, sFlow and IPFIX there (kb.kentik.com, Universal Agents, found by web search on Dec 5, 2026).
+
+The two work the way real devices do:
+
+- **NetFlow:** each device counts every packet into flow records and exports them every second. A device's first packet, and one every 30 seconds after it, carries the template a collector needs to read the records.
+- **sFlow:** no flow cache and no template. Each device copies the first 128 bytes of one packet in N and sends it at once, with N in every sample, and sends its interface counters every 20 seconds. The rates:
+
+  | Site | Devices | Samples one packet in |
+  |---|---|---|
+  | Lab network | edge-rtr-01, core-sw-01, branch-rtr-01 | 10 |
+  | Slow internet | slow-edge-01 | 100 |
+  | DNS alert | dns-edge-01 | 50 |
+  | Website down | web-edge-01 | 500 |
+  | Branch outage | branch-edge-01 | 100 |
+
+  At these rates each device sends a few tens of samples a second, about as many as its NetFlow records. Onboarding sets each device's sample rate in the portal to the same number.
+
+With sFlow:
+
+- `lab.py status` counts samples instead of flow records, and `lab.py listen` reads both kinds.
+- Lab 5 needs NetFlow, and `start 5` says so. Switching to sFlow closes it if it's open.
+- Small flows mostly go unseen, as with any sampling. On the DNS alert site, the laptop's check-ins every few minutes (three packets each) rarely show at 1 in 50; its database reads and its upload do.
+- Devices that were already in your portal keep the sample rate they were added with. After switching, `python3 lab.py onboard --update` sets it again; it also undoes any lab fix made in the portal.
+
+**Why try it.** Brian, Dec 5, 2026: would sFlow devices fill a new portal sooner, since there's no template to wait for? The template can delay a device's first flow by 30 seconds at most, so it probably isn't what makes a new portal take 15 to 20 minutes; timing both answers it. Use two fresh portals (a new sign-up for each), each with its own lab host and agent:
+
+1. Install the agent from that portal, then save its details: `python3 lab.py portal set`.
+2. Start the network: `sudo python3 lab.py up --flow sflow` on one host, `sudo python3 lab.py up --flow netflow` on the other. Note the time each one finishes adding the devices.
+3. Every minute or two, note the time and run `python3 lab.py agent`. Its status page lists the addresses the agent hears from that match no device in Kentik; note when the seven addresses stop showing there.
+4. In each portal, note when each device first shows traffic (Data Explorer, the last 15 minutes, by device).
 
 ## For the instructor
 
@@ -128,7 +161,7 @@ Kentik tells devices apart by the address their flow comes from. `lab.py up` add
 
 ## Status
 
-Written Nov 11, 2026; sites, SNMP, syslog, traps and onboarding added Dec 5, 2026. Every lab was run end to end on Linux against the stand-in listener, and lab 11 against a real `snmpd`. On Dec 5 the whole network ran as root on a Linux host: all seven devices sent flow, answered SNMP and announced their syslog, and the branch's link went down and came back with its traps and syslog lines; lab 4's rule stopped the lab network's flow while the sites kept sending. **Onboarding has only run against a stand-in for Kentik's API, not a real portal**, and **labs 6 to 12 have not been run against a real Universal Agent or a Kentik portal yet**; labs 1 to 5 are being proven on a test host. `core-sw-01` sends NetFlow for now; in the course it is an sFlow switch.
+Written Nov 11, 2026; sites, SNMP, syslog, traps and onboarding added Dec 5, 2026. Every lab was run end to end on Linux against the stand-in listener, and lab 11 against a real `snmpd`. On Dec 5 the whole network ran as root on a Linux host: all seven devices sent flow, answered SNMP and announced their syslog, and the branch's link went down and came back with its traps and syslog lines; lab 4's rule stopped the lab network's flow while the sites kept sending. **Onboarding has only run against a stand-in for Kentik's API, not a real portal**, and **labs 6 to 12 have not been run against a real Universal Agent or a Kentik portal yet**; labs 1 to 5 are being proven on a test host. sFlow (`up --flow sflow`, Dec 5, 2026) ran as root against the stand-in listener: all seven devices sent samples and counters from their own addresses, labs 2 to 4 played out as they do with NetFlow, and a running network switched both ways; it has not reached a real agent or portal yet. By default `core-sw-01` sends NetFlow; in the course it is an sFlow switch.
 
 ## Updating the students' copy
 

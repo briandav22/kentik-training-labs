@@ -29,7 +29,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import portal, sites
+from . import portal, sflow, sites
 
 GRPC = {"us": "https://grpc.api.kentik.com", "eu": "https://grpc.api.kentik.eu"}
 DEVICE_PATH = "/device/v202504beta2/device"
@@ -147,15 +147,16 @@ def new_site(s_id: Optional[str], name: str) -> Dict:
     return {"title": name, "type": SITE_TYPE.get(s_id, DATA_CENTER)}
 
 
-def build_devices(cfg: Dict[str, str], plan_id, site_ids: Dict[str, object]) -> List[Dict]:
-    """The seven devices, as the Device API takes them, without ids."""
+def build_devices(cfg: Dict[str, str], plan_id, site_ids: Dict[str, object], flow: str = "netflow") -> List[Dict]:
+    """The seven devices, as the Device API takes them, without ids. With sFlow, each device's sample rate is the
+    one it samples at, which every sample carries too; with NetFlow the devices don't sample, so it's 1."""
     out = []
     for name, d in sites.devices().items():
         dev = {"deviceName": name,
                "deviceSubtype": "router",
                "deviceDescription": "Kentik training labs: %s" % d["site"],
                "sendingIps": [d["ip"]],
-               "deviceSampleRate": 1,
+               "deviceSampleRate": sflow.rate(name) if flow == "sflow" else 1,
                "deviceBgpType": "none",
                "deviceBgpFlowspec": False,
                "minimizeSnmp": False,          # required for routers on create
@@ -186,7 +187,7 @@ def _find(names: Dict[str, str], name: str) -> Optional[str]:
 
 # ------------------------------------------------------------------ the two commands
 
-def dry_run(cfg: Dict[str, str], say: Callable = print) -> None:
+def dry_run(cfg: Dict[str, str], say: Callable = print, flow: str = "netflow") -> None:
     """What onboarding would send. Calls nothing."""
     plan = int(cfg["plan"]) if str(cfg.get("plan", "")).isdigit() else "(your portal's plan, found when it runs)"
     say("# Sites, added unless your portal has one with the same name: POST %s" % SITE_PATH)
@@ -194,14 +195,15 @@ def dry_run(cfg: Dict[str, str], say: Callable = print) -> None:
         say(json.dumps({"site": new_site(s_id, name)}))
     say("# Devices, added unless your portal has one with the same name: POST %s/batch_create" % DEVICE_PATH)
     ids = {n: "(the id of site %s)" % n for n in sites.site_names()}
-    say(json.dumps({"devices": build_devices(cfg, plan, ids)}, indent=1))
+    say(json.dumps({"devices": build_devices(cfg, plan, ids, flow)}, indent=1))
     if not nms(cfg):
         say("# No NMS block: that needs your Universal Agent's ID and an SNMP credential's name (lab.py portal set).")
 
 
 def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
-            client: Optional[Client] = None) -> bool:
-    """Add what's missing, then check. Returns True when all five sites and seven devices are in the portal."""
+            client: Optional[Client] = None, flow: str = "netflow", switched: bool = False) -> bool:
+    """Add what's missing, then check. Returns True when all five sites and seven devices are in the portal.
+    flow: what the devices send, which sets their sample rate; switched: it just changed (lab.py up --flow)."""
     if not (cfg.get("email") and cfg.get("token")):
         say("No portal details on this host yet. Add yours:  python3 lab.py portal set")
         return False
@@ -217,8 +219,8 @@ def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
                 return False
         say("  Plan:    %s" % how)
         site_ids = _sites(c, say)
-        devices = build_devices(cfg, plan, site_ids)
-        names = _devices(c, devices, update, say)
+        devices = build_devices(cfg, plan, site_ids, flow)
+        names, there = _devices(c, devices, update, say)
         have = c.devices()
         sites_now = {s.get("title") for s in c.sites()}
     except KentikError as e:
@@ -241,6 +243,9 @@ def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
             % (cfg["agent"], cfg["credential"]))
     else:
         say("  NMS:     not set up. Flow works without it. To add it, see python3 lab.py portal set.")
+    if switched and there and not update:
+        say("  Sample rate: the devices that were already there keep the one they were added with. They send %s "
+            "now, so set it again:  python3 lab.py onboard --update" % ("sFlow" if flow == "sflow" else "NetFlow"))
     say("  Checked: all %d devices and %d sites are in your portal." % (len(devices), len(sites.site_names())))
     return True
 
@@ -269,8 +274,9 @@ def _sites(c: Client, say: Callable) -> Dict[str, object]:
     return have
 
 
-def _devices(c: Client, devices: List[Dict], update: bool, say: Callable) -> Dict[str, str]:
-    """Add the missing devices (and with update, set the others back). Returns lab name -> the portal's name."""
+def _devices(c: Client, devices: List[Dict], update: bool, say: Callable) -> Tuple[Dict[str, str], List[str]]:
+    """Add the missing devices (and with update, set the others back). Returns (lab name -> the portal's name,
+    the lab names that were there already)."""
     existing = c.devices()
     names, create, change = {}, [], []
     for d in devices:
@@ -298,7 +304,7 @@ def _devices(c: Client, devices: List[Dict], update: bool, say: Callable) -> Dic
         "added " + ", ".join(names[d["deviceName"]] for d in create) if create else "",
         ("set back to the labs' settings: " if update else "already there: ") + ", ".join(names[n] for n in there)
         if there else "") if x))
-    return names
+    return names, there
 
 
 def _one(send: Callable, dev: Dict) -> str:

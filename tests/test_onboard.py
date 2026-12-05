@@ -12,7 +12,7 @@ import urllib.parse
 
 os.environ.setdefault("KLAB_HOME", tempfile.mkdtemp(prefix="klab-test-"))
 
-from klab import cli, onboard, sites   # noqa: E402
+from klab import cli, onboard, sflow, sites   # noqa: E402
 
 EMAIL, TOKEN = "student@example.com", "abcdefgh12345678"
 CFG = {"email": EMAIL, "token": TOKEN, "region": "us", "agent": "", "credential": "", "plan": ""}
@@ -108,10 +108,10 @@ class OnboardTest(unittest.TestCase):
         os.environ.pop("KLAB_GRPC_BASE", None)
         os.environ.pop("KLAB_PORTAL_BASE", None)
 
-    def run_it(self, cfg=CFG, update=False):
+    def run_it(self, cfg=CFG, update=False, **kw):
         said = []
         ok = onboard.onboard(cfg, update=update, say=said.append,
-                             client=onboard.Client(cfg, sleep=lambda s: None))
+                             client=onboard.Client(cfg, sleep=lambda s: None), **kw)
         return ok, "\n".join(said)
 
     def test_adds_five_sites_and_seven_devices_then_checks(self):
@@ -192,6 +192,27 @@ class OnboardTest(unittest.TestCase):
         self.assertEqual(sorted(d["deviceName"] for d in puts[0][2]["devices"]), sorted(sites.devices()))
         self.assertTrue(all(d.get("id") for d in puts[0][2]["devices"]))
         self.assertIn("set back to the labs' settings", text)
+
+    def test_with_sflow_each_device_gets_the_rate_it_samples_at(self):
+        ok, text = self.run_it(flow="sflow", switched=True)
+        self.assertTrue(ok, text)
+        self.assertEqual({d["deviceName"]: d["deviceSampleRate"] for d in self.fake.devices},
+                         {n: sflow.rate(n) for n in sites.devices()})
+        self.assertNotIn("Sample rate:", text)                 # just added, so already right
+
+    def test_switching_says_how_to_set_the_rate_again(self):
+        self.run_it()
+        ok, text = self.run_it(flow="sflow", switched=True)
+        self.assertTrue(ok, text)
+        self.assertIn("python3 lab.py onboard --update", text)
+        self.assertEqual({d["deviceSampleRate"] for d in self.fake.devices}, {1})     # nothing changed unasked
+        ok, text = self.run_it(update=True, flow="sflow", switched=True)
+        self.assertNotIn("Sample rate:", text)
+        puts = [c for c in self.fake.calls if c[0] == "PUT"]
+        self.assertEqual({d["deviceName"]: d["deviceSampleRate"] for d in puts[-1][2]["devices"]},
+                         {n: sflow.rate(n) for n in sites.devices()})
+        ok, text = self.run_it(flow="sflow")                     # no switch, no note
+        self.assertNotIn("Sample rate:", text)
 
     def test_up_without_portal_details_says_how_to_add_them(self):
         said = []

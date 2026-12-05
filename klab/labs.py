@@ -21,6 +21,12 @@ BASE_ANSWERS = {
     "snmp": "We don't run SNMP on anything here yet.",
 }
 
+# What the customer says instead when the lab network sends sFlow (lab.py up --flow sflow), unless a lab says otherwise.
+SFLOW_ANSWERS = {
+    "devices": "Three, all sending sFlow: edge-rtr-01 (router), core-sw-01 (switch), branch-rtr-01 (router).",
+    "sampling": "They all run sFlow, so they sample: 1 packet in 10. Each sample says so.",
+}
+
 QUESTIONS = {
     "devices": "Which devices are sending flow?",
     "ips": "Which address does each device send from?",
@@ -259,5 +265,6 @@ LABS.update({
 SCENARIO_LABS = {n for n, lab in LABS.items() if n in (6, 7, 8, 9, 10, 12)}
 
 
-def answer(lab: int, topic: str) -> str:
-    return LABS.get(lab, {}).get("answers", {}).get(topic, BASE_ANSWERS[topic])
+def answer(lab: int, topic: str, flow: str = "netflow") -> str:
+    base = SFLOW_ANSWERS.get(topic, BASE_ANSWERS[topic]) if flow == "sflow" else BASE_ANSWERS[topic]
+    return LABS.get(lab, {}).get("answers", {}).get(topic, base)
