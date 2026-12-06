@@ -13,12 +13,15 @@ with backoff.
 
 Sites: "Lab network" for the labs' own three devices, then one per use case (sites.SITES).
 Devices: all seven, each in its site, sending flow from its loopback address, sample rate 1 (the labs send every
-flow). With a Universal Agent ID and the name of an SNMP credential in the portal (SNMP v2c, community public),
+flow), on the portal's Free Flowpak Plan. With a Universal Agent ID and the name of an SNMP credential in the portal (SNMP v2c, community public),
 each device also gets NMS polling of that same address, through that agent.
 
-Not yet run against a trial portal from kentik.com/get-started. Kentik SE team: confirm the plan lookup (API v5
-/plans), the site types, and whether device names may have hyphens (if a portal refuses one, the device is added
-with underscores instead: edge_rtr_01).
+Brian, Dec 6, 2026: flow devices always go on the Free Flowpak Plan. The first run against a real portal (his)
+added the five sites, then put the devices on the plan with the most room, a DNS Analytics plan, and Kentik refused
+them: those plans take only DNS Server devices. So the labs find the Free Flowpak Plan by name and never fall back
+to another plan; KENTIK_PLAN_ID picks one by hand. Kentik SE team: confirm the site types (a portal that refuses
+the branch type gets a data center, without saying so) and whether device names may have hyphens (if a portal
+refuses one, the device is added with underscores instead: edge_rtr_01).
 """
 import json
 import os
@@ -38,6 +41,7 @@ DATA_CENTER, BRANCH = "SITE_TYPE_DATA_CENTER", "SITE_TYPE_BRANCH"
 SITE_TYPE = {"slow": BRANCH, "dns": BRANCH, "web": DATA_CENTER, "branch": BRANCH}   # the lab network: data center
 PAUSE = 0.5                 # seconds between calls, well inside the API's rate limits
 LOTS = 1000000              # a plan that doesn't say how many devices it takes
+FLOW_PLAN = "Free Flowpak Plan"     # where flow devices go (Brian, Dec 6, 2026); other plans can refuse them
 
 
 class KentikError(Exception):
@@ -122,21 +126,33 @@ class Client(object):
 
 # ------------------------------------------------------------------ what to send
 
+def _room(p: Dict) -> int:
+    cap = p.get("max_devices")
+    return int(cap) - len(p.get("devices") or []) if str(cap).isdigit() else LOTS
+
+
+def _plan_name(p: Dict) -> str:
+    return " ".join(str(p.get("name") or "").lower().split())
+
+
 def pick_plan(plans: List[Dict]) -> Tuple[Optional[int], str]:
-    """The active plan with the most room for devices -> (id, how to say it), or (None, why not)."""
-    best = None
-    for p in plans:
-        if not isinstance(p, dict) or p.get("id") is None or p.get("active") is False:
-            continue
-        cap = p.get("max_devices")
-        room = int(cap) - len(p.get("devices") or []) if str(cap).isdigit() else LOTS
-        if best is None or room > best[0]:
-            best = (room, p)
-    if best is None:
+    """The portal's Free Flowpak Plan -> (id, how to say it), or (None, why not). Brian, Dec 6, 2026: flow devices
+    always go on it. Other plans can refuse them (a DNS Analytics plan takes only DNS Server devices), so there is
+    no fallback to the plan with the most room. Case and spacing don't matter, and a name with Flowpak in it is
+    taken when no plan has the exact name."""
+    active = [p for p in plans if isinstance(p, dict) and p.get("id") is not None and p.get("active") is not False]
+    if not active:
         return None, "your portal shows no active plan"
-    room, p = best
-    return int(p["id"]), "%s (id %s%s)" % (p.get("name") or "your plan", p["id"],
-                                          ", room for %d more devices" % room if room < LOTS else "")
+    exact = [p for p in active if _plan_name(p) == FLOW_PLAN.lower()]
+    close = [p for p in active if "flowpak" in _plan_name(p).replace(" ", "")]
+    for found in (exact, close):
+        if found:
+            p = max(found, key=_room)
+            room = _room(p)
+            return int(p["id"]), "%s (id %s%s)" % (p.get("name"), p["id"],
+                                                  ", room for %d more devices" % room if room < LOTS else "")
+    return None, "your portal has no %s, the plan for flow devices (its plans: %s)" % (
+        FLOW_PLAN, "; ".join("%s, id %s" % (p.get("name") or "no name", p["id"]) for p in active))
 
 
 def nms(cfg: Dict[str, str]) -> bool:
@@ -189,7 +205,7 @@ def _find(names: Dict[str, str], name: str) -> Optional[str]:
 
 def dry_run(cfg: Dict[str, str], say: Callable = print, flow: str = "netflow") -> None:
     """What onboarding would send. Calls nothing."""
-    plan = int(cfg["plan"]) if str(cfg.get("plan", "")).isdigit() else "(your portal's plan, found when it runs)"
+    plan = int(cfg["plan"]) if str(cfg.get("plan", "")).isdigit() else "(the id of your portal's %s, found when it runs)" % FLOW_PLAN
     say("# Sites, added unless your portal has one with the same name: POST %s" % SITE_PATH)
     for s_id, name in [(None, sites.LAB_SITE)] + [(s["id"], s["name"]) for s in sites.SITES]:
         say(json.dumps({"site": new_site(s_id, name)}))
@@ -215,7 +231,8 @@ def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
         else:
             plan, how = pick_plan(c.plans())
             if plan is None:
-                say("  Can't add devices: %s. Set KENTIK_PLAN_ID to the plan's id and try again." % how)
+                say("  Can't add devices: %s. Ask your instructor which plan to use, set KENTIK_PLAN_ID to its id, "
+                    "and try again." % how)
                 return False
         say("  Plan:    %s" % how)
         site_ids = _sites(c, say)

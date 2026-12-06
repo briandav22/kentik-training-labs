@@ -84,9 +84,10 @@ LABS = [     # type: List[Dict]
      "needs": ["agent"], "adds": ["devices"],
      "answer": "lab.py up starts the lab network, then adds five sites and seven devices through the Kentik API, only "
                "what's missing. With an agent ID and an SNMP credential's name it also sets up NMS for each device. "
-               "Collect anyone whose up didn't end with Checked: a token without write access, or a portal that "
-               "isn't ready yet. Kentik SE team: confirm in a trial portal that the API adds the devices and sites "
-               "(plan lookup, site types, hyphens in device names)."},
+               "The devices go on the portal's Free Flowpak Plan: other plans can refuse flow devices. Collect anyone "
+               "whose up didn't end with Checked: a token without write access, a portal with no Free Flowpak "
+               "Plan, or a portal that isn't ready yet. Kentik SE team: confirm in a trial portal that the API adds "
+               "the devices (site types, hyphens in device names)."},
     {"id": "portal", "track": "setup", "engine": None, "label": "Setup", "title": "Connect your portal", "art": "portal",
      "time": 5, "level": "Start here", "course": "get-connected", "page": "portal",
      "line": "Your portal's email and API token, so the labs can add their sites and devices.",

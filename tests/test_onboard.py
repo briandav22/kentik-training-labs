@@ -23,8 +23,9 @@ class FakeKentik(object):
 
     def __init__(self, hyphens=True, branch=True, busy=1, plans=None):
         self.hyphens, self.branch, self.busy = hyphens, branch, busy
-        self.plans = plans if plans is not None else [
-            {"id": 11, "name": "Free trial", "active": True, "max_devices": 10, "devices": []},
+        self.plans = plans if plans is not None else [     # like Brian's portal, Dec 6, 2026: more room on the DNS plan
+            {"id": 13, "name": "DNS Analytics Plan", "active": True, "max_devices": 10000, "devices": []},
+            {"id": 11, "name": "Free Flowpak Plan", "active": True, "max_devices": 10, "devices": []},
             {"id": 12, "name": "Old plan", "active": False, "max_devices": 100, "devices": []}]
         self.sites, self.devices, self.calls = [], [], []
 
@@ -36,8 +37,17 @@ class FakeKentik(object):
         self.sites.append(site)
         return 200, {"site": site}
 
-    def _ok(self, dev):
-        return self.hyphens or "-" not in dev["deviceName"]
+    DNS_ONLY = ("internal validation (_dns_analytics_plan_requires_dns_server: DNS Analytics plans can only be used "
+                "with DNS Server devices.)")      # what Kentik said to Brian's portal, Dec 6, 2026
+
+    def _refused(self, dev):
+        """Why the portal refuses a device, or ''."""
+        plan = [p for p in self.plans if p["id"] == dev.get("planId")]
+        if plan and "DNS Analytics" in plan[0].get("name", ""):
+            return self.DNS_ONLY
+        if not self.hyphens and "-" in dev["deviceName"]:
+            return "deviceName may only have letters, digits and underscores"
+        return ""
 
     def _add(self, dev):
         dev = dict(dev, id=str(500 + len(self.devices)))
@@ -61,11 +71,12 @@ class FakeKentik(object):
             if self.busy:
                 self.busy -= 1
                 return 429, {"error": "slow down"}
-            done = [self._add(d) for d in body["devices"] if self._ok(d)]
-            return 200, {"devices": done, "failedDevices": [d["deviceName"] for d in body["devices"] if not self._ok(d)]}
+            done = [self._add(d) for d in body["devices"] if not self._refused(d)]
+            return 200, {"devices": done, "failedDevices": [d["deviceName"] for d in body["devices"] if self._refused(d)]}
         if (method, route) == ("POST", onboard.DEVICE_PATH):
-            if not self._ok(body["device"]):
-                return 400, {"error": "deviceName may only have letters, digits and underscores"}
+            why = self._refused(body["device"])
+            if why:
+                return 400, {"code": 3, "message": why, "details": []}
             return 200, {"device": self._add(body["device"])}
         if (method, route) == ("PUT", onboard.DEVICE_PATH + "/batch_update"):
             return 200, {"devices": [{"id": d["id"]} for d in body["devices"]], "failedDevices": []}
@@ -128,7 +139,7 @@ class OnboardTest(unittest.TestCase):
         for d in self.fake.devices:
             self.assertEqual(d["siteId"], ids[want[d["deviceName"]]["site"]])
             self.assertEqual(d["sendingIps"], [want[d["deviceName"]]["ip"]])
-            self.assertEqual((d["planId"], d["deviceSampleRate"]), (11, 1))      # the active plan with room
+            self.assertEqual((d["planId"], d["deviceSampleRate"]), (11, 1))      # Free Flowpak, not the DNS plan
             self.assertNotIn("nms", d)
         self.assertIn("NMS:     not set up", text)
         posts = [c for c in self.fake.calls if c[1].endswith("/batch_create")]
@@ -183,6 +194,25 @@ class OnboardTest(unittest.TestCase):
         self.assertTrue(ok, text)
         self.assertEqual({d["planId"] for d in self.fake.devices}, {77})
 
+    def test_a_dns_analytics_plan_refuses_the_devices_as_it_did_in_brians_portal(self):
+        ok, text = self.run_it(dict(CFG, plan="13"))         # KENTIK_PLAN_ID still picks a plan by hand
+        self.assertFalse(ok)
+        self.assertIn("Plan:    id 13, from KENTIK_PLAN_ID", text)
+        self.assertIn("couldn't add edge-rtr-01", text)
+        self.assertIn("DNS Analytics plans can only be used with DNS Server devices", text)
+        self.assertEqual(len(self.fake.sites), 5)
+        self.assertEqual(self.fake.devices, [])
+
+    def test_without_a_free_flowpak_plan_it_adds_nothing_and_lists_the_plans(self):
+        self.fake.plans = [{"id": 13, "name": "DNS Analytics Plan", "active": True, "max_devices": 10000},
+                           {"id": 12, "name": "Old plan", "active": False}]
+        ok, text = self.run_it()
+        self.assertFalse(ok)
+        self.assertIn("no Free Flowpak Plan", text)
+        self.assertIn("(its plans: DNS Analytics Plan, id 13)", text)
+        self.assertIn("KENTIK_PLAN_ID", text)
+        self.assertEqual((self.fake.sites, self.fake.devices), ([], []))
+
     def test_update_sets_the_devices_back(self):
         self.run_it()
         ok, text = self.run_it(update=True)
@@ -233,12 +263,18 @@ class OnboardPartsTest(unittest.TestCase):
             self.assertIn(name, text)
         self.assertNotIn("abcdefgh", text)
 
-    def test_the_plan_with_the_most_room(self):
-        plans = [{"id": 1, "active": True, "max_devices": 5, "devices": [{}] * 4},
-                 {"id": 2, "active": True, "max_devices": "20", "devices": []},
-                 {"id": 3, "active": False, "max_devices": 500}]
-        self.assertEqual(onboard.pick_plan(plans)[0], 2)
-        self.assertEqual(onboard.pick_plan([])[0], None)
+    def test_flow_devices_go_on_the_free_flowpak_plan(self):
+        dns = {"id": 1, "name": "DNS Analytics Plan", "active": True, "max_devices": 10000, "devices": []}
+        free = {"id": 2, "name": "Free Flowpak Plan", "active": True, "max_devices": "20", "devices": [{}] * 4}
+        pick = onboard.pick_plan
+        self.assertEqual(pick([dns, free]), (2, "Free Flowpak Plan (id 2, room for 16 more devices)"))
+        self.assertEqual(pick([dns, dict(free, name=" free  FLOWPAK plan ")])[0], 2)          # case and spaces
+        self.assertEqual(pick([dns, dict(free, name="Free FlowPak")])[0], 2)                  # Flowpak in the name
+        self.assertEqual(pick([dict(free, id=3, name="Flow Pak 2"), free])[0], 2)             # the exact name first
+        self.assertEqual(pick([dns, dict(free, active=False)])[0], None)                      # not active
+        self.assertEqual(pick([dns]), (None, "your portal has no Free Flowpak Plan, the plan for flow devices "
+                                             "(its plans: DNS Analytics Plan, id 1)"))
+        self.assertEqual(pick([]), (None, "your portal shows no active plan"))
 
     def test_a_batch_failure_is_anything_not_done(self):
         sent = [{"deviceName": n} for n in ("a", "b", "c")]
