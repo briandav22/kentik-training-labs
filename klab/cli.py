@@ -20,10 +20,38 @@ def _pid() -> Optional[int]:
     try:
         with open(state.path("sender.pid")) as f:
             pid = int(f.read().strip())
-        os.kill(pid, 0)
-        return pid
     except (OSError, ValueError):
         return None
+    try:
+        os.kill(pid, 0)
+    except PermissionError:         # running as root: status without sudo may not signal it, but it's there
+        return pid
+    except OSError:
+        return None
+    return pid
+
+
+def _stop(pid: int) -> None:
+    """Stop the sender and wait for it to go, so "nothing is left" is true."""
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(50):
+        if not _pid():
+            return
+        time.sleep(0.1)
+    os.kill(pid, signal.SIGKILL)
+    time.sleep(0.2)
+
+
+def _sender_is_older() -> bool:
+    """Was the running sender started before this copy of the labs was updated (a git pull since)? Then it is
+    still running the old code, which may not even have the devices or the flow kind the state asks for."""
+    try:
+        started = os.path.getmtime(state.path("sender.pid"))
+        folder = os.path.join(ROOT, "klab")
+        newest = max(os.path.getmtime(os.path.join(folder, n)) for n in os.listdir(folder) if n.endswith(".py"))
+    except (OSError, ValueError):
+        return False
+    return newest > started
 
 
 def _need_root(what: str) -> bool:
@@ -65,7 +93,13 @@ def cmd_up(args) -> int:
             st["lab"], st["sample"] = 0, state.baseline()["sample"]
             print("Lab 5 only works when the lab network sends NetFlow, so it is closed now.")
         state.save(st)
-    if _pid():
+    pid = _pid()
+    if pid and _sender_is_older():
+        _stop(pid)
+        pid = None
+        print("The lab network was running an older copy of the labs, from before your last update. "
+              "It starts again with this one.")
+    if pid:
         if flow != was:
             print("The lab network is running. Its devices send %s from now on, instead of %s."
                   % (FLOWS[flow], FLOWS[was]))
@@ -115,14 +149,7 @@ def cmd_down(args) -> int:
         return 1
     pid = _pid()
     if pid:
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(50):                 # wait for the sender to go, so "nothing is left" is true
-            if not _pid():
-                break
-            time.sleep(0.1)
-        else:
-            os.kill(pid, signal.SIGKILL)
-            time.sleep(0.2)
+        _stop(pid)
     st = state.load()
     problem = system.firewall(int(st["port"]), False) or system.firewall(site.AGENT_PORT, False)
     if st.get("snmp"):
@@ -439,9 +466,22 @@ def cmd_ui(args) -> int:
     return web.serve(host=host, port=args.port, key=args.key, open_browser=args.open, classroom=args.classroom)
 
 
+def _ask(question: str) -> str:
+    try:
+        return input(question)
+    except (EOFError, KeyboardInterrupt):
+        return ""
+
+
 def cmd_portal(args) -> int:
     """Your Kentik portal's email and API token, saved on this host for the labs, and a read-only test."""
     from . import portal
+    if args.action == "reset":
+        from . import onboard
+        ok = onboard.reset(portal.load(), ask=None if args.yes or args.dry_run else _ask, dry_run=args.dry_run)
+        if ok and not args.dry_run:
+            print("\nTo add them again:  sudo python3 lab.py up")
+        return 0 if ok else 1
     if args.action == "forget":
         portal.forget()
         print("Removed your portal details from %s." % portal.env_path())
@@ -535,8 +575,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--update", action="store_true",
                    help="also set the labs' devices back to how the labs add them (undoes lab fixes made in the portal)")
     s.set_defaults(fn=cmd_onboard)
-    s = sub.add_parser("portal", help="your Kentik portal's email and API token for the labs: portal, portal set, portal forget")
-    s.add_argument("action", nargs="?", choices=["show", "set", "forget"], default="show")
+    s = sub.add_parser("portal", help="your Kentik portal's email and API token for the labs: portal, portal set, "
+                                      "portal forget; portal reset takes the labs' sites and devices out of it")
+    s.add_argument("action", nargs="?", choices=["show", "set", "forget", "reset"], default="show")
+    s.add_argument("--yes", action="store_true", help="portal reset: don't ask first")
+    s.add_argument("--dry-run", action="store_true", help="portal reset: only list what it would take out")
     s.set_defaults(fn=cmd_portal)
     s = sub.add_parser("listen", help="a stand-in for the agent, for testing")
     s.add_argument("--port", type=int, default=site.AGENT_PORT)

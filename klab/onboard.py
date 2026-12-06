@@ -1,10 +1,16 @@
-"""Add the labs' sites and devices to your portal through the Kentik API.
+"""Add the labs' sites and devices to your portal through the Kentik API, and take them out again.
 
 `sudo python3 lab.py up` runs this once it finds your portal details (`python3 lab.py portal set`, or KENTIK_EMAIL
 and KENTIK_API_TOKEN in the environment); `python3 lab.py onboard` runs it on its own, and `--dry-run` prints what
 it would send without calling anything. It only adds: a site or device your portal already has, by name, is left
 as it is, so running it again is safe, and nothing is ever removed. `--update` sets the labs' devices back to how
 the labs add them (and adds NMS to them), which undoes any lab fix made to them in the portal.
+
+`python3 lab.py portal reset` (reset() below; Brian, Dec 6, 2026: "remove everything from my portal and start
+fresh") removes the labs' seven devices and five sites, found by name, after asking. Nothing else: the Universal
+Agent stays, as the labs need it, and so does anything the labs didn't add. Delete calls from Kentik's public API
+schema (github.com/kentik/api-schema-public, read Dec 6, 2026): DELETE /device/v202504beta2/device/{id} and
+DELETE /site/v202509/sites/{id}. Not yet run against a real portal.
 
 Ported from Brian's vxlanlab (vxlanlab/kentik.py and its `kentik onboard`), which he ran against a real portal:
 Site API v202509, Device API v202504beta2. Kentik's batch calls answer 200 even when some devices fail, so each
@@ -122,6 +128,12 @@ class Client(object):
 
     def update(self, device: Dict) -> Dict:
         return self._call("PUT", self.grpc + DEVICE_PATH + "/" + urllib.parse.quote(device["id"]), {"device": device})
+
+    def delete_device(self, dev_id: str) -> Dict:
+        return self._call("DELETE", self.grpc + DEVICE_PATH + "/" + urllib.parse.quote(str(dev_id)))
+
+    def delete_site(self, site_id: str) -> Dict:
+        return self._call("DELETE", self.grpc + SITE_PATH + "/" + urllib.parse.quote(str(site_id)))
 
 
 # ------------------------------------------------------------------ what to send
@@ -340,3 +352,79 @@ def _one(send: Callable, dev: Dict) -> str:
     except KentikError:
         raise KentikError("couldn't add %s: %s" % (dev["deviceName"], first), first.code)
     return alt
+
+
+# ------------------------------------------------------------------ taking them out again
+
+def lab_items(c: Client) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """What the portal has of the labs' own: device name (as the portal names it) -> id, site title -> id."""
+    have = c.devices()
+    devices = {}
+    for name in sites.devices():
+        found = _find(have, name)
+        if found:
+            devices[found] = have[found]
+    titles = sites.site_names()
+    found_sites = {s.get("title"): str(s.get("id")) for s in c.sites()
+                   if s.get("title") in titles and s.get("id") is not None}
+    return devices, found_sites
+
+
+def _delete(send: Callable, item_id: str) -> str:
+    """Delete one thing. Returns Kentik's reason when it can't, or ''. Already gone counts as done."""
+    try:
+        send(item_id)
+    except KentikError as e:
+        if e.code != 404:
+            return str(e)
+    return ""
+
+
+def reset(cfg: Dict[str, str], say: Callable = print, ask: Optional[Callable] = None,
+          client: Optional[Client] = None, dry_run: bool = False) -> bool:
+    """Remove the labs' devices and sites from the portal. ask(question) -> answer; None doesn't ask (--yes).
+    Devices go first, then the sites they were in. Returns True when it did what was asked."""
+    if not (cfg.get("email") and cfg.get("token")):
+        say("No portal details on this host yet. Add yours:  python3 lab.py portal set")
+        return False
+    c = client or Client(cfg)
+    say("The labs in your portal (%s, %s):" % (cfg["email"], cfg.get("region", "us").upper()))
+    try:
+        devices, found_sites = lab_items(c)
+        if not devices and not found_sites:
+            say("  None of the labs' devices or sites are there. Nothing to remove.")
+            return True
+        say("  Devices: %s" % (", ".join(devices) or "none"))
+        say("  Sites:   %s" % (", ".join(found_sites) or "none"))
+        say("  Kept:    your Universal Agent, and everything else the labs didn't add.")
+        if dry_run:
+            say("  Nothing removed: this was a dry run.")
+            return True
+        if ask is not None and ask("Remove them from your portal? Type yes to go on: ").strip().lower() != "yes":
+            say("  Nothing removed.")
+            return False
+        failed = {}
+        for name, dev_id in devices.items():
+            failed[name] = _delete(c.delete_device, dev_id)
+        for name, dev_id in lab_items(c)[0].items():     # deleted yet still listed: once more, in case the
+            if not failed.get(name):                       # first delete only archived it
+                failed[name] = _delete(c.delete_device, dev_id)
+        for title, site_id in found_sites.items():
+            failed[title] = _delete(c.delete_site, site_id)
+        left_devices, left_sites = lab_items(c)
+    except KentikError as e:
+        say("  Stopped: %s" % e)
+        if e.code in (401, 403):
+            say("  Kentik didn't accept your email and API token, or the token can't make changes. "
+                "Check them with: python3 lab.py portal")
+        return False
+    left = list(left_devices) + list(left_sites)
+    if left:
+        say("  Still in your portal: %s" % ", ".join(left))
+        for name in left:
+            if failed.get(name):
+                say("  %s: %s" % (name, failed[name]))
+        return False
+    say("  Removed %d devices and %d sites. Checked: none of the labs' devices or sites are left."
+        % (len(devices), len(found_sites)))
+    return True

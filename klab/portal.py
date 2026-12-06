@@ -299,15 +299,15 @@ def plan() -> Dict:
             "keep": ["Your Universal Agent, installed and authorized, so the next lab starts straight away"],
             "writes": PORTAL_WRITES,
             "note": "" if PORTAL_WRITES else
-            "The portal part is a list for now: the site doesn't change your portal yet. Remove these by hand; "
-            "the next version does it for you."}
+            "The site doesn't change your portal. From your host's terminal, python3 lab.py portal reset takes "
+            "the labs' devices and sites out of it; remove the rest by hand."}
 
 
 def _how(kind: str) -> str:
     return {
-        "devices": "In your portal, remove the seven lab devices (edge-rtr-01, core-sw-01, branch-rtr-01 and the four "
-                   "sites' routers) and the five sites: Lab network, Slow internet, DNS alert, Website down and Branch "
-                   "outage. Their old traffic may stay.",
+        "devices": "From your host's terminal, python3 lab.py portal reset takes out the seven lab devices "
+                   "(edge-rtr-01, core-sw-01, branch-rtr-01 and the four sites' routers) and the five sites: Lab "
+                   "network, Slow internet, DNS alert, Website down and Branch outage. Their old traffic may stay.",
         "device-setting": "Goes with the devices.",
         "alert-policy": "In your portal's alerting, delete the policy you built for web-01.",
         "nms-device": "In your portal's NMS, remove the device at 127.0.0.1.",

@@ -9,10 +9,11 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+from unittest import mock
 
 os.environ.setdefault("KLAB_HOME", tempfile.mkdtemp(prefix="klab-test-"))
 
-from klab import cli, onboard, sflow, sites   # noqa: E402
+from klab import cli, onboard, portal, sflow, sites   # noqa: E402
 
 EMAIL, TOKEN = "student@example.com", "abcdefgh12345678"
 CFG = {"email": EMAIL, "token": TOKEN, "region": "us", "agent": "", "credential": "", "plan": ""}
@@ -23,6 +24,7 @@ class FakeKentik(object):
 
     def __init__(self, hyphens=True, branch=True, busy=1, plans=None):
         self.hyphens, self.branch, self.busy = hyphens, branch, busy
+        self.archive_first, self.archived, self.stuck = False, set(), set()   # deletes: see _delete
         self.plans = plans if plans is not None else [     # like Brian's portal, Dec 6, 2026: more room on the DNS plan
             {"id": 13, "name": "DNS Analytics Plan", "active": True, "max_devices": 10000, "devices": []},
             {"id": 11, "name": "Free Flowpak Plan", "active": True, "max_devices": 10, "devices": []},
@@ -54,6 +56,20 @@ class FakeKentik(object):
         self.devices.append(dev)
         return dev
 
+    def _delete(self, items, item_id, label):
+        """DELETE one device or site. With archive_first, a device's first delete only archives it (it stays
+        listed); anything named in stuck is refused, as a site with other devices in it might be."""
+        item = [x for x in items if x["id"] == item_id]
+        if not item:
+            return 404, {"code": 5, "message": "not found"}
+        if item[0].get(label) in self.stuck:
+            return 400, {"code": 9, "message": "it can't be deleted yet"}
+        if self.archive_first and label == "deviceName" and item_id not in self.archived:
+            self.archived.add(item_id)
+            return 200, {}
+        items.remove(item[0])
+        return 200, {}
+
     def handle(self, method, path, body, headers):
         self.calls.append((method, path, body))
         if headers.get("X-CH-Auth-Email") != EMAIL or headers.get("X-CH-Auth-API-Token") != TOKEN:
@@ -80,6 +96,10 @@ class FakeKentik(object):
             return 200, {"device": self._add(body["device"])}
         if (method, route) == ("PUT", onboard.DEVICE_PATH + "/batch_update"):
             return 200, {"devices": [{"id": d["id"]} for d in body["devices"]], "failedDevices": []}
+        if method == "DELETE" and route.startswith(onboard.DEVICE_PATH + "/"):
+            return self._delete(self.devices, route.rsplit("/", 1)[1], "deviceName")
+        if method == "DELETE" and route.startswith(onboard.SITE_PATH + "/"):
+            return self._delete(self.sites, route.rsplit("/", 1)[1], "title")
         return 404, {"error": "no such call"}
 
 
@@ -105,7 +125,7 @@ class OnboardTest(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(raw)
 
-            do_GET = do_POST = do_PUT = _any
+            do_GET = do_POST = do_PUT = do_DELETE = _any
 
         self.srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -243,6 +263,89 @@ class OnboardTest(unittest.TestCase):
                          {n: sflow.rate(n) for n in sites.devices()})
         ok, text = self.run_it(flow="sflow")                     # no switch, no note
         self.assertNotIn("Sample rate:", text)
+
+    def reset_it(self, answer="yes", **kw):
+        said = []
+        ok = onboard.reset(CFG, say=said.append, ask=None if answer is None else (lambda q: answer),
+                           client=onboard.Client(CFG, sleep=lambda s: None), **kw)
+        return ok, "\n".join(said)
+
+    def test_reset_takes_out_only_what_the_labs_added(self):
+        self.run_it()
+        self.fake.devices.append({"id": "900", "deviceName": "core-router-hq"})
+        self.fake.sites.append({"id": "990", "title": "HQ", "type": onboard.DATA_CENTER})
+        ok, text = self.reset_it()
+        self.assertTrue(ok, text)
+        self.assertEqual([d["deviceName"] for d in self.fake.devices], ["core-router-hq"])
+        self.assertEqual([x["title"] for x in self.fake.sites], ["HQ"])
+        self.assertIn("Kept:    your Universal Agent", text)
+        self.assertIn("Removed 7 devices and 5 sites.", text)
+        self.assertNotIn(TOKEN, text)
+        deletes = [c[1] for c in self.fake.calls if c[0] == "DELETE"]
+        self.assertEqual(len(deletes), 12)
+        self.assertTrue(all(onboard.DEVICE_PATH in x for x in deletes[:7]))          # the devices first
+        self.assertTrue(all(onboard.SITE_PATH in x for x in deletes[7:]))
+        ok, text = self.run_it()                                                      # and up adds them again
+        self.assertTrue(ok, text)
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (8, 6))
+
+    def test_reset_asks_first(self):
+        self.run_it()
+        ok, text = self.reset_it(answer="no")
+        self.assertFalse(ok)
+        self.assertIn("Nothing removed.", text)
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (7, 5))
+        self.assertFalse([c for c in self.fake.calls if c[0] == "DELETE"])
+
+    def test_a_dry_run_only_lists(self):
+        self.run_it()
+        ok, text = self.reset_it(answer=None, dry_run=True)
+        self.assertTrue(ok, text)
+        self.assertIn("dry run", text)
+        for name in list(sites.devices()) + sites.site_names():
+            self.assertIn(name, text)
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (7, 5))
+
+    def test_reset_with_nothing_there_says_so(self):
+        ok, text = self.reset_it()
+        self.assertTrue(ok, text)
+        self.assertIn("Nothing to remove", text)
+
+    def test_a_device_that_a_first_delete_only_archives_still_goes(self):
+        self.fake.archive_first = True
+        self.run_it()
+        ok, text = self.reset_it(answer=None)
+        self.assertTrue(ok, text)
+        self.assertEqual((self.fake.devices, self.fake.sites), ([], []))
+
+    def test_reset_finds_the_names_with_underscores(self):
+        self.fake.hyphens = False
+        self.run_it()
+        ok, text = self.reset_it(answer=None)
+        self.assertTrue(ok, text)
+        self.assertIn("edge_rtr_01", text)
+        self.assertEqual(self.fake.devices, [])
+
+    def test_a_delete_kentik_refuses_is_reported_with_its_reason(self):
+        self.run_it()
+        self.fake.stuck = {"Branch outage"}
+        ok, text = self.reset_it(answer=None)
+        self.assertFalse(ok)
+        self.assertIn("Still in your portal: Branch outage", text)
+        self.assertIn("can't be deleted yet", text)
+        self.assertEqual(self.fake.devices, [])
+        self.assertEqual([x["title"] for x in self.fake.sites], ["Branch outage"])
+
+    def test_the_command_asks_then_says_how_to_add_them_again(self):
+        self.run_it()
+        out = io.StringIO()
+        with mock.patch.object(portal, "load", return_value=CFG), mock.patch.object(onboard, "PAUSE", 0), \
+                mock.patch("builtins.input", return_value="yes") as asked, contextlib.redirect_stdout(out):
+            rc = cli.main(["portal", "reset"])
+        self.assertEqual(rc, 0, out.getvalue())
+        asked.assert_called_once()
+        self.assertIn("sudo python3 lab.py up", out.getvalue())
+        self.assertEqual((self.fake.devices, self.fake.sites), ([], []))
 
     def test_up_without_portal_details_says_how_to_add_them(self):
         said = []
