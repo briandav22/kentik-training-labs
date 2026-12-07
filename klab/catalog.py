@@ -77,8 +77,8 @@ LABS = [     # type: List[Dict]
          {"cmd": "sudo python3 lab.py up --no-portal", "text": "Start the lab network. Nothing goes into your portal "
           "yet: you add the first three devices yourself."},
          "In your portal, add an SNMP credential called `klab`: SNMP v2c, community `public`.",
-         "In your portal, run an SNMP discovery through your Universal Agent on three addresses: `10.1.0.1`, "
-         "`10.1.0.2` and `10.2.0.1`. Three devices should answer.",
+         {"cmd": "10.1.0.1,10.1.0.2,10.2.0.1", "text": "In your portal, run an SNMP discovery through your Universal "
+          "Agent on these three addresses: copy them and paste them into the discovery. Three devices should answer."},
          "Add the three devices it found, on your portal's **Free Flowpak Plan**. Keep their names: edge-rtr-01, "
          "core-sw-01 and branch-rtr-01.",
          "Open each device's settings and give it its flow IP: the address it was found at.",
