@@ -10,7 +10,7 @@ Python 3.4 or later (Ubuntu 14.04 and up), standard library only. Nothing to ins
 
 - A Linux host (2 CPUs, 2 GB of memory is enough) with `python3`, `git`, `iproute2`, `iptables`, `tcpdump` and, for lab 11, `snmpd`. On a fresh Ubuntu or Debian machine, `sudo bash setup-host.sh` installs them all. It works the same on any provider.
 - Your own Kentik portal. In class, make a new one at [kentik.com/get-started](https://www.kentik.com/get-started/) with your email and `+sesummit` before the @ (`you+sesummit@infoblox.com`), so it's separate from any portal you already have.
-- The Kentik Universal Agent installed on that host from your portal, authorized, with its **Flow Proxy**, **SNMP**, **SNMP Trap Receiver** and **Syslog Server** capabilities on. It listens for flow on UDP 9995. On an older host that runs upstart instead of systemd (Ubuntu 14.04, such as the Launchpad hosts), Kentik's installer ends with an error. Run `sudo bash install-agent.sh` instead and paste the install command from your portal when it asks. It runs the installer, adds an upstart job for the agent (`/etc/init/kagent.conf`), removes the systemd unit the installer left, and starts the agent. It's safe to run again.
+- The Kentik Universal Agent installed on that host from your portal, authorized, with its **Flow Proxy**, **SNMP**, **SNMP Trap Receiver** and **Syslog Server** capabilities on. It listens for flow on UDP 9995. On an older host that runs upstart instead of systemd (Ubuntu 14.04, such as the Launchpad hosts), Kentik's installer ends with an error. Run `sudo bash install-agent.sh` instead and paste the install command from your portal when it asks. It runs the installer, adds an upstart job for the agent (`/etc/init/kagent.conf`), removes the systemd unit the installer left, and starts the agent. It's safe to run again. To start over, `sudo bash install-agent.sh --remove` takes the agent off again ([below](#starting-over-with-the-agent)).
 - Your portal's email and an API token from your portal. For NMS, optionally, your agent's ID and an SNMP credential you add in the portal: SNMP v2c, community `public`.
 
 ## Run it
@@ -30,6 +30,7 @@ python3 lab.py status           # the sites, their routers, and what each device
 | Command | What it does |
 |---|---|
 | `sudo bash install-agent.sh` | Installs the Universal Agent on an upstart host (Ubuntu 14.04): paste the install command from your portal |
+| `sudo bash install-agent.sh --remove` | Takes the agent off the host again, to start over ([below](#starting-over-with-the-agent)). It asks first; `--yes` doesn't |
 | `python3 lab.py portal set` | Saves your Kentik email, API token, region and, for NMS, your agent's ID and SNMP credential name; then tests them |
 | `sudo python3 lab.py up` | Starts the network (seven devices in five sites) and adds it to your portal. `up --no-portal` only starts it; `up --flow sflow` makes every device send sFlow instead of NetFlow ([below](#netflow-or-sflow)) |
 | `python3 lab.py onboard` | Adds the sites and devices to your portal on its own. `--dry-run` prints what it would send; `--update` sets the devices back to how the labs add them |
@@ -47,6 +48,23 @@ python3 lab.py status           # the sites, their routers, and what each device
 | `sudo python3 lab.py down` | Stops everything and cleans up the host |
 
 Commands that change something need `sudo`. Leave the network running between labs: your portal gets more useful the longer it collects.
+
+## Starting over with the agent
+
+`sudo bash install-agent.sh --remove` takes the Universal Agent off the host, whether the host runs upstart or systemd. Use it for a fresh start, or when the agent went in from the wrong portal. It lists what it found and asks first (`--yes` skips the question). Then it:
+
+1. stops the agent and removes its service: `/etc/init/kagent.conf`, and `/etc/systemd/system/kagent.service` if it's there;
+2. stops anything still running from `/opt/kentik`;
+3. removes `/opt/kentik` and the agent's log;
+4. removes the agent's `kentik` user and its group. A `kentik` account that a person made for themselves (UID 1000 or more, with a login shell) stays.
+
+It leaves the training labs and `~/.kentik.env` alone. If the agent was installed as a package, it changes nothing and says how to remove the package with apt. At the end it warns if something else still listens on UDP 9995, and says what's next:
+
+1. In your portal, delete the old agent.
+2. Install it again with `sudo bash install-agent.sh`, then authorize it and turn on its four capabilities.
+3. If you saved the old agent's ID for NMS, save the new one with `python3 lab.py portal set`, then run `python3 lab.py onboard --update` so the devices are polled through the new agent.
+
+These are the steps Brian ran by hand on Dec 7, 2026. Kentik's own uninstall steps weren't available when this was written, so the script undoes what Kentik's installer and `install-agent.sh` put on the host.
 
 ## The lab site
 

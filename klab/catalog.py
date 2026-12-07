@@ -53,13 +53,16 @@ LABS = [     # type: List[Dict]
      ],
      "look": "Your agent authorized in your portal with its four capabilities on, the training labs on your host, and "
              "one line from ss showing a program on UDP 9995.",
-     "stuck": "Still failing? Keep the error on screen and ask your instructor. Running the script again is safe.",
+     "stuck": "Still failing? Keep the error on screen and ask your instructor. Running the script again is safe. "
+              "To start over, `sudo bash install-agent.sh --remove` takes the agent off again.",
      "key": "This is what a customer does on day one: an agent inside their network, calling out to Kentik.",
      "needs": [], "adds": ["agent"],
      "answer": "Nothing to find: a setup. The agent install command carries each student's own account details, "
                "so nobody should paste it into chat or share a screen with it visible. On the older Launchpad hosts "
                "(Ubuntu 14.04, upstart instead of systemd) Kentik's installer fails at its last step; install-agent.sh "
                "runs it, adds an upstart job for the agent, removes the leftover systemd unit and starts the agent. "
+               "A student who installed from the wrong portal runs sudo bash install-agent.sh --remove (it asks "
+               "first), deletes the old agent from that portal, then installs again. "
                "Kentik SE team: confirm the sign-up address takes a +tag, and the four capabilities' names."},
     {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Start the labs", "art": "start",
      "time": 10, "level": "Start here", "course": "get-connected",
