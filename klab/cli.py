@@ -167,6 +167,8 @@ def cmd_onboard(args) -> int:
     if args.dry_run:
         onboard.dry_run(cfg, flow=flow)
         return 0
+    if args.check:
+        return 0 if onboard.check(cfg) else 1
     return 0 if onboard.onboard(cfg, update=args.update, flow=flow) else 1
 
 
@@ -606,6 +608,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.set_defaults(fn=cmd_ui)
     s = sub.add_parser("onboard", help="add the labs' sites and devices to your portal (only what's missing)")
     s.add_argument("--dry-run", action="store_true", help="print what would be sent; call nothing")
+    s.add_argument("--check", action="store_true",
+                   help="check the three devices you added by hand: there, each with its flow IP; change nothing")
     s.add_argument("--update", action="store_true",
                    help="also set the labs' devices back to how the labs add them (undoes lab fixes made in the portal)")
     s.set_defaults(fn=cmd_onboard)

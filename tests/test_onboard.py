@@ -385,5 +385,58 @@ class OnboardPartsTest(unittest.TestCase):
         self.assertEqual(onboard.failures(resp, sent, "deviceName"), sent[1:])
 
 
+class StandInClient(object):
+    """Just what onboard.check and the IP matching read: the device list, and one device."""
+    def __init__(self, devices):
+        self.devices_ = devices
+
+    def device_rows(self):
+        return [{"id": d["id"], "deviceName": d["deviceName"], "sendingIps": d.get("sendingIps", [])}
+                for d in self.devices_]
+
+    def device(self, dev_id):
+        return [d for d in self.devices_ if str(d["id"]) == str(dev_id)][0]
+
+
+class ManualOnboardTest(unittest.TestCase):
+    """Brian, Dec 7, 2026: students add the lab network's three devices by hand, then lab.py up adds the rest."""
+    def check(self, devices):
+        out = []
+        ok = onboard.check(CFG, say=out.append, client=StandInClient(devices))
+        return ok, "\n".join(out)
+
+    def test_all_three_with_their_flow_ips(self):
+        devs = [{"id": 1, "deviceName": "edge-rtr-01", "sendingIps": ["10.1.0.1"], "nms": {"ipAddress": "10.1.0.1"}},
+                {"id": 2, "deviceName": "core_sw_01", "sendingIps": ["10.1.0.2"]},
+                {"id": 3, "deviceName": "branch-gw", "sendingIps": ["10.2.0.1"]}]          # renamed: found by IP
+        ok, said = self.check(devs)
+        self.assertTrue(ok)
+        self.assertIn("SNMP at 10.1.0.1", said)
+        self.assertIn("(as branch-gw)", said)
+        self.assertIn("All 3 are set up", said)
+
+    def test_says_what_is_missing(self):
+        devs = [{"id": 1, "deviceName": "edge-rtr-01", "sendingIps": []},
+                {"id": 2, "deviceName": "core-sw-01", "sendingIps": ["10.9.9.9"]}]
+        ok, said = self.check(devs)
+        self.assertFalse(ok)
+        self.assertIn("no flow IP yet. Set it to 10.1.0.1", said)
+        self.assertIn("its flow IP is 10.9.9.9", said)
+        self.assertIn("Discover 10.2.0.1 and add it", said)
+        self.assertIn("0 of 3 set up", said)
+
+    def test_without_portal_details(self):
+        out = []
+        self.assertFalse(onboard.check({}, say=out.append, client=StandInClient([])))
+        self.assertIn("portal set", out[0])
+
+    def test_up_skips_a_device_added_by_hand_under_another_name(self):
+        rows = [{"id": 7, "deviceName": "branch-gw", "sendingIps": ["10.2.0.1"]}]
+        self.assertEqual(onboard.by_ip(rows), {"10.2.0.1": "branch-gw"})
+        known = onboard._known(rows)
+        self.assertEqual(known["branch-rtr-01"], "7")
+        self.assertNotIn("edge-rtr-01", known)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,33 +64,73 @@ LABS = [     # type: List[Dict]
                "A student who installed from the wrong portal runs sudo bash install-agent.sh --remove (it asks "
                "first), deletes the old agent from that portal, then installs again. "
                "Kentik SE team: confirm the sign-up address takes a +tag, and the four capabilities' names."},
-    {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Start the labs", "art": "start",
-     "time": 10, "level": "Start here", "course": "get-connected",
-     "line": "Seven made-up devices in five sites, added to your portal and sending to it.",
-     "goal": "Save your portal's details on your host, start the lab network, and let it add itself to your portal.",
+    # Brian, Dec 7, 2026: onboard a few devices by hand before the script does the rest, as a customer would:
+    # an SNMP discovery of three addresses finds the lab network's three devices, then each gets its flow IP.
+    {"id": "onboard", "track": "setup", "engine": None, "label": "Setup", "title": "Onboard devices", "art": "onboard",
+     "time": 20, "level": "Start here", "course": "get-connected",
+     "line": "Find three devices with an SNMP discovery, add them to your portal, and give each its flow IP.",
+     "goal": "Add the lab network's three devices to your portal by hand, the way a customer adds their first ones.",
+     "find": ["Which devices answer at 10.1.0.1, 10.1.0.2 and 10.2.0.1?",
+              "What does a device need before Kentik takes its flow?",
+              "Does each device show up with both SNMP and flow?"],
+     "steps": [
+         {"cmd": "sudo python3 lab.py up --no-portal", "text": "Start the lab network. Nothing goes into your portal "
+          "yet: you add the first three devices yourself."},
+         "In your portal, add an SNMP credential called `klab`: SNMP v2c, community `public`.",
+         "In your portal, run an SNMP discovery through your Universal Agent on three addresses: `10.1.0.1`, "
+         "`10.1.0.2` and `10.2.0.1`. Three devices should answer.",
+         "Add the three devices it found, on your portal's **Free Flowpak Plan**. Keep their names: edge-rtr-01, "
+         "core-sw-01 and branch-rtr-01.",
+         "Open each device's settings and give it its flow IP: the address it was found at.",
+         {"cmd": "python3 lab.py onboard --check", "text": "Check that all three are in your portal, each with its "
+          "flow IP."},
+     ],
+     "look": "Three devices in your portal, each with SNMP and its flow IP, and the check saying so.",
+     "stuck": "Discovery found nothing? Check the community is `public` and the agent's SNMP capability is on. "
+              "`python3 lab.py status` says whether the devices answer SNMP. Anything else: ask your instructor.",
+     "key": "Discovery finds a device by asking it over SNMP. Flow needs one more thing: the address its flow comes "
+            "from.",
+     "needs": ["agent"], "adds": ["manual"],
+     "answer": "lab.py up --no-portal starts all seven devices without touching the portal. The three to discover are "
+               "the lab network: edge-rtr-01 (10.1.0.1), core-sw-01 (10.1.0.2) and branch-rtr-01 (10.2.0.1). Each "
+               "answers SNMP v2c with community public on its own address, and sends flow from that same address, "
+               "so the flow IP is the address it was found at. Keeping the names matters: the next step, lab.py up, "
+               "skips devices already there by name (or by flow IP). Collect anyone whose discovery found nothing: "
+               "usually the agent's SNMP capability is off, or the host's own snmpd held UDP 161 (lab.py up moves "
+               "it; status says so). Kentik SE team: confirm in a trial portal where SNMP discovery and SNMP "
+               "credentials are, that discovered devices take the device's sysName, and where a device's flow IP "
+               "and plan are set."},
+    {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Onboard the rest of the labs",
+     "art": "start", "time": 10, "level": "Start here", "course": "get-connected",
+     "line": "Five sites and the four other sites' routers, added to your portal by one command.",
+     "goal": "Save your portal's details on your host, and let the labs add the rest of the customer to your portal.",
      "find": ["Which sites and devices did it add?", "Is every device sending?",
               "How long does a new portal take to show traffic?"],
      "steps": [
-         "Optional, for NMS: in your portal, add an SNMP credential called `klab` (SNMP v2c, community `public`), "
-         "and note your agent's ID.",
+         "Optional, for NMS on the four other routers: note your agent's ID. The SNMP credential is the `klab` "
+         "you made.",
          {"cmd": "python3 lab.py portal set", "text": "Save your email, API token and region, and the NMS details if "
           "you have them. Every new terminal gets them as environment variables."},
-         {"cmd": "sudo python3 lab.py up", "text": "Start the lab network. It adds its sites and devices to your portal."},
+         {"cmd": "sudo python3 lab.py up", "text": "Add the rest: five sites and four routers. Your three devices "
+          "stay as you made them."},
+         "In your portal, put your three devices in the site **Lab network**.",
          {"cmd": "python3 lab.py status", "text": "See the sites and their devices."},
          "Leave it running. A new portal takes 15 to 20 minutes to show traffic.",
      ],
-     "look": "lab.py up ends with \"Checked: all 7 devices and 5 sites are in your portal\", and status lists every "
-             "device sending.",
+     "look": "lab.py up ends with \"Checked: all 7 devices and 5 sites are in your portal\", your three devices are "
+             "in Lab network, and status lists every device sending.",
      "stuck": "Kentik didn't take your details? Check them with python3 lab.py portal. Anything else: keep the message "
               "on screen and ask your instructor. Running up again is safe.",
-     "key": "One command built the whole customer: sites, devices and traffic. Now the portal needs time to fill.",
-     "needs": ["agent"], "adds": ["devices"],
-     "answer": "lab.py up starts the lab network, then adds five sites and seven devices through the Kentik API, only "
-               "what's missing. With an agent ID and an SNMP credential's name it also sets up NMS for each device. "
-               "The devices go on the portal's Free Flowpak Plan: other plans can refuse flow devices. Collect anyone "
-               "whose up didn't end with Checked: a token without write access, a portal with no Free Flowpak "
-               "Plan, or a portal that isn't ready yet. Kentik SE team: confirm in a trial portal that the API adds "
-               "the devices (site types, hyphens in device names)."},
+     "key": "Three devices by hand, the rest by one command: the API does what you just did, for as many devices as "
+            "a customer has.",
+     "needs": ["agent", "manual"], "adds": ["devices"],
+     "answer": "lab.py up adds five sites and the four sites' routers through the Kentik API, only what's missing: the "
+               "three devices added by hand are there already (found by name, or by flow IP), so it leaves them "
+               "alone, and the student puts them in Lab network. With an agent ID and an SNMP credential's name it "
+               "also sets up NMS for the devices it adds. They go on the portal's Free Flowpak Plan: other plans can "
+               "refuse flow devices. Collect anyone whose up didn't end with Checked: a token without write access, "
+               "a portal with no Free Flowpak Plan, or a portal that isn't ready yet. Kentik SE team: confirm in a "
+               "trial portal that the API adds the devices (site types, hyphens in device names)."},
     {"id": "portal", "track": "setup", "engine": None, "label": "Setup", "title": "Connect your portal", "art": "portal",
      "time": 5, "level": "Start here", "course": "get-connected", "page": "portal",
      "line": "Your portal's email and API token, so the labs can add their sites and devices.",
@@ -106,7 +146,7 @@ LABS = [     # type: List[Dict]
               "How do you see one site's traffic on its own?"],
      "steps": [
          {"cmd": "sudo python3 lab.py start 1", "text": "Open the ticket."},
-         "In your portal, find the devices the labs added. Which site is each one in?",
+         "In your portal, find all seven devices. Which site is each one in?",
          "In **Data Explorer**, show the last hour grouped by site. Then group by device.",
          "Filter to one site. What changes in the chart?",
          {"cmd": "sudo python3 lab.py check", "text": "Check that every device made it into your portal."},
@@ -116,7 +156,7 @@ LABS = [     # type: List[Dict]
      "key": "The site isn't in the flow record: Kentik adds it from the device. Filter on a site, and all you see is "
             "that site's.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Nothing is wrong. lab.py up added five sites and seven devices: Lab network (edge-rtr-01 10.1.0.1, "
+     "answer": "Nothing is wrong. The students added three devices by hand and lab.py up the rest: Lab network (edge-rtr-01 10.1.0.1, "
                "core-sw-01 10.1.0.2, branch-rtr-01 10.2.0.1), Slow internet (slow-edge-01 10.11.0.1), DNS alert "
                "(dns-edge-01 10.12.0.1), Website down (web-edge-01 10.13.0.1) and Branch outage (branch-edge-01 "
                "10.14.0.1). Each site's trouble runs ten minutes in every thirty. Don't explain those yet: they are "
@@ -452,7 +492,8 @@ LABS = [     # type: List[Dict]
 # What each kind of thing a lab adds is called on the site, and whether a reset can take it out.
 ADDS = {
     "agent": "your Universal Agent",
-    "devices": "the labs' seven devices and their five sites",
+    "manual": "edge-rtr-01, core-sw-01 and branch-rtr-01, the three devices you added by hand",
+    "devices": "the labs' other four devices and their five sites",
     "device-setting": "the change you made to core-sw-01",   # not what it is: that would give lab 5 away
     "alert-policy": "the alert policy you built",
     "nms-device": "this host as a device in NMS",

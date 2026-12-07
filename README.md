@@ -20,10 +20,19 @@ Start it first: a new portal takes 15 to 20 minutes to show traffic, so the clas
 ```bash
 git clone https://github.com/briandav22/kentik-training-labs.git
 cd kentik-training-labs
+sudo python3 lab.py up --no-portal   # start the made-up network; nothing goes into your portal yet
+```
+
+Then add the lab network's three devices by hand, as a customer adds their first ones (Brian, Dec 7, 2026): in your portal, add an SNMP credential (v2c, community `public`), discover `10.1.0.1`, `10.1.0.2` and `10.2.0.1` through your agent, add the three devices it finds on the Free Flowpak Plan, keeping their names (edge-rtr-01, core-sw-01, branch-rtr-01), and give each its flow IP: the address it was found at. Then let the labs add the rest:
+
+```bash
+python3 lab.py onboard --check  # are your three devices there, each with its flow IP? changes nothing
 python3 lab.py portal set       # your email, API token and region; optionally the agent ID and SNMP credential
-sudo python3 lab.py up          # start the made-up network and add its sites and devices to your portal
+sudo python3 lab.py up          # add the five sites and the other four routers to your portal
 python3 lab.py status           # the sites, their routers, and what each device has sent
 ```
+
+`up` finds the three you added by name, or by flow IP if you renamed them, and leaves them as they are; put them in the site Lab network yourself. Skipping the hand step is fine too: `up` then adds all seven.
 
 `portal set` saves the details in `~/.kentik.env` as `export` lines and adds one line to `~/.bashrc` that reads them, so every new terminal has `KENTIK_EMAIL` and `KENTIK_API_TOKEN`. If they're already in your environment, those win. `up` adds only what your portal doesn't have yet, so running it again is safe; it ends with a check that all seven devices and five sites are there.
 
@@ -33,7 +42,7 @@ python3 lab.py status           # the sites, their routers, and what each device
 | `sudo bash install-agent.sh --remove` | Takes the agent off the host again, to start over ([below](#starting-over-with-the-agent)). It asks first; `--yes` doesn't |
 | `python3 lab.py portal set` | Saves your Kentik email, API token, region and, for NMS, your agent's ID and SNMP credential name; then tests them |
 | `sudo python3 lab.py up` | Starts the network (seven devices in five sites) and adds it to your portal. `up --no-portal` only starts it; `up --flow sflow` makes every device send sFlow instead of NetFlow ([below](#netflow-or-sflow)) |
-| `python3 lab.py onboard` | Adds the sites and devices to your portal on its own. `--dry-run` prints what it would send; `--update` sets the devices back to how the labs add them |
+| `python3 lab.py onboard` | Adds the sites and devices to your portal on its own. `--dry-run` prints what it would send; `--update` sets the devices back to how the labs add them; `--check` says whether the three devices you added by hand are there, each with its flow IP, and changes nothing |
 | `python3 lab.py portal reset` | Takes the labs' seven devices and five sites out of your portal, after asking (`--dry-run` only lists them). Your Universal Agent and anything else stays. `sudo python3 lab.py up` adds them again |
 | `python3 lab.py status` | Whether the network is running and what it sends, which lab is open, and each site's clock |
 | `python3 lab.py labs` | Lists the labs |

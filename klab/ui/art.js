@@ -43,9 +43,24 @@ window.KlabArt = (() => {
       + circle(238, 60, 16, { s: 'var(--amber-s)', sw: 3 }) + circle(238, 60, 5, { f: 'var(--amber-f)', s: 'var(--amber-s)', sw: 1.5 })
       + path('M254 60 h32 m-8 0 v9 m-10 -9 v7', { s: 'var(--amber-s)', sw: 3 }),
 
+    // onboard (Brian, Dec 7, 2026): the agent asks three addresses over SNMP, three devices answer, and each goes
+    // into the portal with its flow IP.
+    onboard: () => agent(34, 65)
+      + [['10.1.0.1', 'edge-rtr-01'], ['10.1.0.2', 'core-sw-01'], ['10.2.0.1', 'branch-rtr-01']].map(([ip], k) => {
+        const y = 22 + k * 43;
+        return path(`M51 65 C 70 65, 72 ${y + 11}, 92 ${y + 11}`, { s: 'var(--c-blue)', sw: 1.3, dash: '3 4' })
+          + router(94, y) + text(144, y + 11, ip, { a: 'start', mono: true, size: 10.5, c: 'var(--text-2)' });
+      }).join('')
+      + win(196, 14, 96, 102)
+      + [['edge-rtr-01'], ['core-sw-01'], ['branch-rtr-01']].map(([n], k) => {
+        const y = 44 + k * 24;
+        return rect(203, y - 9, 82, 18, { f: 'var(--surface-0)', s: 'var(--border)', rx: 4 })
+          + text(208, y, n, { a: 'start', size: 10, c: 'var(--text-2)' }) + sq(278, y, 6);
+      }).join(''),
+
     start: () => win(14, 24, 116, 82)
       + text(24, 54, '$ lab.py up', { a: 'start', mono: true, size: 11, c: 'var(--text-2)' })
-      + text(24, 72, '7 devices', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
+      + text(24, 72, '+4 devices', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
       + text(24, 88, '5 sites', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
       + path('M136 64 h26', { s: 'var(--c-purple)', sw: 1.6, dash: '4 4' }) + sq(149, 64)
       + win(168, 18, 118, 94) + path('M180 98 h94', { s: 'var(--border-strong)' })

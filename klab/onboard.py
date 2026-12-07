@@ -38,7 +38,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import portal, sflow, sites
+from . import portal, sflow, site, sites
 
 GRPC = {"us": "https://grpc.api.kentik.com", "eu": "https://grpc.api.kentik.eu"}
 DEVICE_PATH = "/device/v202504beta2/device"
@@ -111,10 +111,19 @@ class Client(object):
     def create_site(self, site: Dict) -> Dict:
         return self._call("POST", self.grpc + SITE_PATH, {"site": site}).get("site") or {}
 
-    def devices(self) -> Dict[str, str]:
-        """Device name -> id, for every device in the portal."""
+    def device_rows(self) -> List[Dict]:
+        """Every device in the portal, as the list returns them."""
         resp = self._call("GET", self.grpc + DEVICE_PATH + "?" + urllib.parse.urlencode({"view": "DEVICE_VIEW_BASIC"}))
-        return {d["deviceName"]: str(d.get("id", "")) for d in resp.get("devices") or [] if d.get("deviceName")}
+        return [d for d in resp.get("devices") or [] if d.get("deviceName")]
+
+    def devices(self) -> Dict[str, str]:
+        """Device name -> id, for every device in the portal. A device found by its flow IP instead of its name
+        (one a student added by hand under another name) is listed under the labs' name too: see by_ip."""
+        return {d["deviceName"]: str(d.get("id", "")) for d in self.device_rows()}
+
+    def device(self, dev_id: str) -> Dict:
+        """One device, with all its settings."""
+        return self._call("GET", self.grpc + DEVICE_PATH + "/" + urllib.parse.quote(str(dev_id))).get("device") or {}
 
     def batch_create(self, devices: List[Dict]) -> Dict:
         return self._call("POST", self.grpc + DEVICE_PATH + "/batch_create", {"devices": devices})
@@ -213,6 +222,27 @@ def _find(names: Dict[str, str], name: str) -> Optional[str]:
     return None
 
 
+def by_ip(rows: List[Dict]) -> Dict[str, str]:
+    """Flow IP -> the portal's name for the device that sends from it, where the list says (Brian, Dec 7, 2026:
+    students add the lab network's three devices by hand, and may not keep the names discovery gave them)."""
+    out = {}
+    for d in rows:
+        for ip in d.get("sendingIps") or []:
+            out.setdefault(str(ip), d["deviceName"])
+    return out
+
+
+def _known(rows: List[Dict]) -> Dict[str, str]:
+    """Name -> id, plus each lab device that is there under another name but sends from its address."""
+    names = {d["deviceName"]: str(d.get("id", "")) for d in rows}
+    ips = by_ip(rows)
+    for lab_name, d in sites.devices().items():
+        other = ips.get(d["ip"])
+        if other and not _find(names, lab_name):
+            names[lab_name] = names[other]
+    return names
+
+
 # ------------------------------------------------------------------ the two commands
 
 def dry_run(cfg: Dict[str, str], say: Callable = print, flow: str = "netflow") -> None:
@@ -250,7 +280,7 @@ def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
         site_ids = _sites(c, say)
         devices = build_devices(cfg, plan, site_ids, flow)
         names, there = _devices(c, devices, update, say)
-        have = c.devices()
+        have = _known(c.device_rows())
         sites_now = {s.get("title") for s in c.sites()}
     except KentikError as e:
         say("  Stopped: %s" % e)
@@ -277,6 +307,46 @@ def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
             "now, so set it again:  python3 lab.py onboard --update" % ("sFlow" if flow == "sflow" else "NetFlow"))
     say("  Checked: all %d devices and %d sites are in your portal." % (len(devices), len(sites.site_names())))
     return True
+
+
+def check(cfg: Dict[str, str], say: Callable = print, client: Optional[Client] = None) -> bool:
+    """The Onboard devices step (Brian, Dec 7, 2026): are the lab network's three devices in the portal, each with
+    its flow IP? Changes nothing. True when all three are there and send from the right address."""
+    if not (cfg.get("email") and cfg.get("token")):
+        say("No portal details on this host yet. Add yours:  python3 lab.py portal set")
+        return False
+    c = client or Client(cfg)
+    say("Your lab network's devices in your portal (%s):" % cfg["email"])
+    good = 0
+    try:
+        rows = c.device_rows()
+        names = {r["deviceName"]: str(r.get("id", "")) for r in rows}
+        ips = by_ip(rows)
+        for lab_name in site.DEVICES:
+            ip = site.DEVICES[lab_name]["ip"]
+            have = _find(names, lab_name) or ips.get(ip)
+            if not have:
+                say("  %-14s not there yet. Discover %s and add it." % (lab_name, ip))
+                continue
+            dev = c.device(names[have])
+            sent = [str(x) for x in dev.get("sendingIps") or []]
+            nms_ip = (dev.get("nms") or {}).get("ipAddress")
+            called = "" if portal.same(have) == portal.same(lab_name) else " (as %s)" % have
+            if ip in sent:
+                good += 1
+                say("  %-14s there%s, flow IP %s%s" % (lab_name, called, ip,
+                                                        ", SNMP at %s" % nms_ip if nms_ip else ""))
+            elif sent:
+                say("  %-14s there%s, but its flow IP is %s. It sends from %s." % (lab_name, called, ", ".join(sent), ip))
+            else:
+                say("  %-14s there%s, with no flow IP yet. Set it to %s in its settings." % (lab_name, called, ip))
+    except KentikError as e:
+        say("  Stopped: %s" % e)
+        return False
+    n = len(site.DEVICES)
+    say("  %s" % ("All %d are set up. Next: onboard the rest of the labs." % n if good == n
+                   else "%d of %d set up so far." % (good, n)))
+    return good == n
 
 
 def _sites(c: Client, say: Callable) -> Dict[str, object]:
@@ -306,10 +376,12 @@ def _sites(c: Client, say: Callable) -> Dict[str, object]:
 def _devices(c: Client, devices: List[Dict], update: bool, say: Callable) -> Tuple[Dict[str, str], List[str]]:
     """Add the missing devices (and with update, set the others back). Returns (lab name -> the portal's name,
     the lab names that were there already)."""
-    existing = c.devices()
+    rows = c.device_rows()
+    existing = {r["deviceName"]: str(r.get("id", "")) for r in rows}
+    ips = by_ip(rows)
     names, create, change = {}, [], []
     for d in devices:
-        have = _find(existing, d["deviceName"])
+        have = _find(existing, d["deviceName"]) or ips.get(d["sendingIps"][0])
         if have:
             names[d["deviceName"]] = have
             if update:

@@ -415,7 +415,7 @@
     return h('div', { class: 'done-block' },
       p.done && l.key ? h('section', { class: 'card debrief' }, h('h3', null, 'The takeaway'), h('p', null, rich(l.key))) : null,
       h('div', { class: 'done-row' }, btn,
-        p.done && next ? h('a', { class: 'btn ghost', href: '#/lab/' + next.id }, 'Next: ' + next.label + ', ' + next.title + ' →') : null,
+        next ? h('a', { class: 'btn ghost', href: '#/lab/' + next.id }, 'Next: ' + next.label + ', ' + next.title + ' →') : null,
         !p.done ? h('span', { class: 'muted' }, 'Marking it done shows the takeaway. It’s kept in this browser only.') : null));
   }
 
@@ -426,10 +426,11 @@
     render(true);
   }
 
+  // The next tile in order, done or not (Brian, Dec 7, 2026: skipping the ones marked done sent setup to lab 2).
   function nextLab(l) {
     const list = S.cat.labs.filter(x => !x.page);
     const i = list.findIndex(x => x.id === l.id);
-    return list.slice(i + 1).find(x => !progress(x.id).done) || null;
+    return i >= 0 ? list[i + 1] || null : null;
   }
 
   // ---- the panel on the right: run it
