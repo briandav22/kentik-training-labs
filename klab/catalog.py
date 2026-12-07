@@ -82,10 +82,8 @@ LABS = [     # type: List[Dict]
          "Add the three devices it found, on your portal's **Free Flowpak Plan**. Keep their names: edge-rtr-01, "
          "core-sw-01 and branch-rtr-01.",
          "Open each device's settings and give it its flow IP: the address it was found at.",
-         {"cmd": "python3 lab.py onboard --check", "text": "Check that all three are in your portal, each with its "
-          "flow IP."},
      ],
-     "look": "Three devices in your portal, each with SNMP and its flow IP, and the check saying so.",
+     "look": "Three devices in your portal, each with SNMP and its flow IP.",
      "stuck": "Discovery found nothing? Check the community is `public` and the agent's SNMP capability is on. "
               "`python3 lab.py status` says whether the devices answer SNMP. Anything else: ask your instructor.",
      "key": "Discovery finds a device by asking it over SNMP. Flow needs one more thing: the address its flow comes "
