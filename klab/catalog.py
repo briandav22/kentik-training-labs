@@ -77,7 +77,7 @@ LABS = [     # type: List[Dict]
          {"cmd": "sudo python3 lab.py up --no-portal", "text": "Start the lab network. Nothing goes into your portal "
           "yet: you add the first three devices yourself."},
          "In your portal, add an SNMP credential called `klab`: SNMP v2c, community `public`.",
-         {"cmd": "10.1.0.1,10.1.0.2,10.2.0.1", "text": "In your portal, run an SNMP discovery through your Universal "
+         {"portal": True, "cmd": "10.1.0.1,10.1.0.2,10.2.0.1", "text": "In your portal, run an SNMP discovery through your Universal "
           "Agent on these three addresses: copy them and paste them into the discovery. Three devices should answer."},
          "Add the three devices it found, on your portal's **Free Flowpak Plan**. Keep their names: edge-rtr-01, "
          "core-sw-01 and branch-rtr-01.",
@@ -169,6 +169,41 @@ LABS = [     # type: List[Dict]
                "chart as you go. Each site's trouble runs ten minutes in every thirty: don't explain it yet, those "
                "are the cases. Kentik SE team: confirm the devices list's name and how it shows a device sending, "
                "and the dimension names for site and application in Data Explorer."},
+    # Brian, Dec 7, 2026: "Let's do some enrichment". Students build a custom dimension and two custom applications
+    # in their portal's Settings (Custom Dimensions, Custom Applications) from the lab network's own servers.
+    {"id": "enrich", "track": "flow", "engine": None, "label": "Enrichment", "title": "Let's do some enrichment",
+     "art": "enrich", "time": 20, "level": "Easy", "course": "enrich-why",
+     "line": "Name your servers and your apps, then watch the names appear on your traffic.",
+     "goal": "Build a custom dimension, Network Assets, and two custom applications, CRM and Orders App, then see "
+             "them in Data Explorer.",
+     "find": ["Which of your servers are DNS servers, databases and app servers?", "What hides inside https?",
+              "What does a name add that an address doesn't?"],
+     "steps": [
+         "In your portal's **Settings**, open **Custom Dimensions** and add one called **Network Assets**.",
+         {"portal": True, "cmd": "10.1.60.53,10.1.60.54", "text": "Add a value **DNS Servers** that matches these addresses, as "
+          "source or destination."},
+         {"portal": True, "cmd": "10.1.60.40,10.12.60.40", "text": "Add **Databases** for these."},
+         {"portal": True, "cmd": "10.1.60.25,10.12.60.25", "text": "Add **App Servers** for these."},
+         {"portal": True, "cmd": "198.51.100.40", "text": "In **Settings**, open **Custom Applications** and add **CRM**: TCP port "
+          "443 to this address."},
+         {"portal": True, "cmd": "10.1.60.25,10.12.60.25", "text": "Add **Orders App**: TCP port 8443 to these."},
+         "Give it five minutes: only new flow gets the names. Then in **Data Explorer**, group the last 15 minutes "
+         "by **Network Assets**, then by **Application**.",
+     ],
+     "look": "Traffic grouped by DNS Servers, Databases and App Servers, and CRM and Orders App in the application "
+             "list, where lab 1 showed only https and a port number.",
+     "stuck": "No names yet? They only go on flow that arrives after you save, so wait a few minutes and set the "
+              "time range to the last 15 minutes. Still nothing? Check each address against the step.",
+     "key": "The router sends addresses and ports. You add the names, once, and every new flow carries them.",
+     "needs": ["agent", "devices"], "adds": ["custom-dimension", "custom-apps"],
+     "answer": "Network Assets: DNS Servers = ns1 10.1.60.53 and ns2 10.1.60.54 (the Lab network's own, which users "
+               "query on UDP 53); Databases = db-01 10.1.60.40 (Lab network) and 10.12.60.40 (DNS alert site); App "
+               "Servers = app-01 10.1.60.25 and 10.12.60.25. Custom applications: CRM = TCP 443 to 198.51.100.40 "
+               "(every site's CRM); Orders App = TCP 8443 to app-01, which showed as a bare port before. The "
+               "Databases label pays off in Case 2: the laptop reads db-01 at 10.12.60.40. Names apply to new flow "
+               "only, so leave five minutes before Data Explorer. Kentik SE team: confirm the custom dimension "
+               "name rule (Kentik may want a c_ prefix), that a populator can match source or destination, that a "
+               "custom application takes a protocol, port and addresses, and that both apply only to new flow."},
     {"id": "lab-2", "track": "flow", "engine": 2, "label": "Lab 2", "art": "still-nothing",
      "time": 10, "level": "Easy", "course": "lab-still-nothing",
      "line": "Devices added, export configured, and still no traffic.",
@@ -508,6 +543,8 @@ ADDS = {
     "tests": "the ping and DNS tests to example.com",
     "network-context": "the custom network context you added",
     "runbook": "the runbook \"Full internet link\"",
+    "custom-dimension": "the custom dimension Network Assets",
+    "custom-apps": "the custom applications CRM and Orders App",
 }
 
 

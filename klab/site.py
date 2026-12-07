@@ -35,6 +35,9 @@ SERVICES = {
     "dns":     ("DNS resolver", "198.51.100.53", 53, 17, "internet", (1, 70), (1, 140), 30),
     "app":     ("app-01", "10.1.60.25", 8443, 6, "servers", (15, 200), (30, 700), 15),
     "db":      ("db-01", "10.1.60.40", 5432, 6, "servers", (20, 150), (20, 500), 5),
+    # Brian, Dec 7, 2026: the customer's own DNS servers, for the enrichment lab's Network Assets dimension.
+    "ns1":     ("ns1", "10.1.60.53", 53, 17, "servers", (1, 70), (1, 140), 10),
+    "ns2":     ("ns2", "10.1.60.54", 53, 17, "servers", (1, 70), (1, 140), 6),
 }
 
 # (client group, where the service lives) -> [(device, in ifIndex, out ifIndex)] in the client-to-server direction.

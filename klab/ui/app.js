@@ -456,7 +456,8 @@
   }
 
   // A lab with no lab network may still have commands in its steps (the setup lab: git clone, install-agent.sh).
-  const hasCmds = l => (l.steps || []).some(s => s && typeof s === 'object' && s.cmd);
+  // A step marked portal has a value to paste into the portal (addresses), not a command.
+  const hasCmds = l => (l.steps || []).some(s => s && typeof s === 'object' && s.cmd && !s.portal);
 
   function classRunCard(l) {
     const card = h('section', { class: 'card run', id: 'run' }, h('h3', null, 'Run it in your lab host’s terminal'));

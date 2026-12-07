@@ -35,7 +35,7 @@ G, M = 1000000000, 1000000
 # Bytes are for a typical conversation; each one varies around them.
 _SAAS = [
     ("video calls", "203.0.113.21", 443, 6, 10, 400000, 2400000, "wan"),
-    ("CRM app", "198.51.100.42", 443, 6, 20, 30000, 320000, "wan"),
+    ("CRM app", "198.51.100.40", 443, 6, 20, 30000, 320000, "wan"),   # the Lab network's CRM too: one custom app rule
     ("web", "203.0.113.11", 443, 6, 30, 20000, 450000, "wan"),
     ("DNS resolver", "198.51.100.55", 53, 17, 30, 70, 140, "wan"),
     ("software updates", "192.0.2.80", 443, 6, 2, 6000, 1500000, "wan"),

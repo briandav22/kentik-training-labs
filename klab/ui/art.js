@@ -77,6 +77,19 @@ window.KlabArt = (() => {
       + rect(236, 35, 52, 62, { s: 'var(--c-purple)', sw: 1.4, dash: '4 3', rx: 9 })
       + text(262, 110, 'by site', { size: 11, c: 'var(--purple-t)' }),
 
+    // enrich (Brian, Dec 7, 2026): addresses and ports in, each row gets a name tag. The tags stay blank: the
+    // students choose the names.
+    enrich: () => win(14, 14, 120, 102)
+      + ['10.1.60.53', '10.1.60.40', '198.51.100.40', 'tcp 8443'].map((t, k) => text(24, 42 + k * 19, t, { a: 'start', mono: true, size: 10.5, c: 'var(--text-2)' })).join('')
+      + path('M142 65 h22 m-6 -6 l6 6 -6 6', { s: 'var(--c-purple)', sw: 1.6 })
+      + win(172, 14, 116, 102)
+      + [0, 1, 2, 3].map(k => {
+        const y = 42 + k * 19;
+        return path(`M182 ${y} h40`, { s: 'var(--border-strong)', sw: 1.5 })
+          + path(`M232 ${y - 6} h38 a3 3 0 0 1 3 3 v6 a3 3 0 0 1 -3 3 h-38 l-6 -6 z`, { f: 'var(--purple-f)', s: 'var(--purple-s)', sw: 1.1 })
+          + circle(234, y, 1.8, { f: 'var(--purple-s)' });
+      }).join(''),
+
     'still-nothing': () => [22, 54, 86].map(y => router(16, y - 11)).join('')
       + [22, 54, 86].map(y => path(`M62 ${y} C 100 ${y}, 104 64, 132 64`, { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' })).join('')
       + sq(84, 27) + sq(100, 56) + sq(84, 85) + sq(120, 64)

@@ -316,6 +316,8 @@ def _how(kind: str) -> str:
         "network-context": "In AI Advisor's custom network context, remove the two lines you added about the Slow "
                            "internet site.",
         "runbook": "Delete the runbook \"Full internet link\".",
+        "custom-dimension": "In Settings, Custom Dimensions, delete Network Assets.",
+        "custom-apps": "In Settings, Custom Applications, delete CRM and Orders App.",
     }.get(kind, "")
 
 
