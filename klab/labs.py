@@ -67,7 +67,7 @@ def _check_1(st: Dict) -> Tuple[bool, List[str]]:
     if not (cfg["email"] and cfg["token"]):
         return True, ["Flow is reaching the agent's port on this host.",
                       "Your portal details aren't on this host, so look in the portal yourself:",
-                      "you're done when you can show which site each device is in, and one site's traffic on its own."]
+                      "you're done when you can show each device sending, and the traffic by site, application and device."]
     r = portal.test(cfg)
     if not r["ok"]:
         return False, [r["message"]]
@@ -77,7 +77,7 @@ def _check_1(st: Dict) -> Tuple[bool, List[str]]:
         return False, ["%d of the %d lab devices are in your portal. Add the rest:  python3 lab.py onboard"
                        % (len(found), len(ours))]
     return True, ["All %d lab devices are in your portal, and flow is reaching the agent." % len(ours),
-                  "You're done when you can show which site each device is in, and one site's traffic on its own."]
+                  "You're done when you can show each device sending, and the traffic by site, application and device."]
 
 
 def _check_2(st: Dict) -> Tuple[bool, List[str]]:
@@ -108,17 +108,17 @@ def _check_5(st: Dict) -> Tuple[bool, List[str]]:
 
 LABS = {
     1: {"title": "First look",
-        "ticket": ["Your setup script says it added our network to your Kentik portal. Before we look at any problem,",
-                   "show me around. What's in there, how is it organized, and how would I see just one site's traffic?"],
+        "ticket": ["Our network is in your Kentik portal now. Before we look at any problem, show me around: are all",
+                   "our devices in and sending, and what does our traffic look like by site, by application and by device?"],
         "fault": _healthy,
         "answers": {"devices": "Whatever your script added. Our three are in the site called Lab network; the other "
                                "four sites have one router each."},
         "check": _check_1,
-        "hints": ["Start from what the script added: which devices, and which site each one is in. lab.py status "
-                  "lists them too.",
-                  "In Data Explorer, show the last hour grouped by site, then by device.",
-                  "Filter on one site: everything you see is that site's. The site isn't in the flow record; Kentik "
-                  "adds it from the device."]},
+        "hints": ["Start with the list of devices in your portal: are all seven there, and which are sending? "
+                  "lab.py status lists them too.",
+                  "In Data Explorer, show the last hour grouped by site, then by application, then by device.",
+                  "The site isn't in the flow record; Kentik adds it from the device. Filter on one site, and "
+                  "everything you see is that site's."]},
     2: {"title": "Still nothing",
         "ticket": ["Our engineer rebuilt flow export on our three devices last night. They're still in Kentik with the",
                    "right addresses, but since then Kentik shows no traffic from any of them. Can you find out why?"],

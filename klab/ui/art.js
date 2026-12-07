@@ -75,7 +75,7 @@ window.KlabArt = (() => {
       + [24, 38, 52].map(x => path(`M38 59 L ${x} 78`, { s: 'var(--border-strong)', sw: 1.2 }) + box(x - 6, 78, 12, 12, 'teal', 3)).join('')
       + [94, 150, 206, 262].map(x => path(`M${x} 59 v19`, { s: 'var(--border-strong)', sw: 1.2 }) + box(x - 6, 78, 12, 12, 'teal', 3)).join('')
       + rect(236, 35, 52, 62, { s: 'var(--c-purple)', sw: 1.4, dash: '4 3', rx: 9 })
-      + text(262, 110, 'one site', { size: 11, c: 'var(--purple-t)' }),
+      + text(262, 110, 'by site', { size: 11, c: 'var(--purple-t)' }),
 
     'still-nothing': () => [22, 54, 86].map(y => router(16, y - 11)).join('')
       + [22, 54, 86].map(y => path(`M62 ${y} C 100 ${y}, 104 64, 132 64`, { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' })).join('')

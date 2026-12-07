@@ -139,28 +139,38 @@ LABS = [     # type: List[Dict]
 
     # ---------------------------------------------------------------- get flow into Kentik
     {"id": "lab-1", "track": "flow", "engine": 1, "label": "Lab 1", "art": "first-look",
-     "time": 15, "level": "Start here", "course": "enrich-flow",
-     "line": "Your portal is filling up. Find out what's in it, and how it's organized.",
-     "goal": "Find the sites and devices the labs added, and see one site's traffic on its own.",
-     "find": ["Which devices are in your portal, and in which sites?", "Is every device sending traffic?",
-              "How do you see one site's traffic on its own?"],
+     "time": 20, "level": "Start here", "course": "enrich-flow",
+     "line": "Your portal has data now. A tour with your instructor: your devices, then Data Explorer.",
+     "goal": "With your instructor, check your devices are in and sending, then see your traffic by site, by "
+             "application and by device.",
+     "find": ["Are all seven of your devices in your portal?", "Which of them are sending traffic?",
+              "What does your traffic look like by site, by application and by device?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 1", "text": "Open the ticket."},
-         "In your portal, find all seven devices. Which site is each one in?",
-         "In **Data Explorer**, show the last hour grouped by site. Then group by device.",
-         "Filter to one site. What changes in the chart?",
-         {"cmd": "sudo python3 lab.py check", "text": "Check that every device made it into your portal."},
+         "Follow along with your instructor: you go through this one together, on the big screen.",
+         "In your portal, open the list of devices. Are all seven there? Which ones are sending traffic?",
+         "In **Data Explorer**, show the last hour grouped by site. How is the traffic split between sites?",
+         "Now group by application. What is the network carrying?",
+         "Now group by device. Which devices carry the most?",
+         {"cmd": "sudo python3 lab.py check", "text": "Check from your host that every device made it into your "
+          "portal."},
      ],
-     "look": "Seven devices in five sites, each with traffic, and a chart of one site on its own.",
-     "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. A device missing? Run python3 lab.py onboard.",
-     "key": "The site isn't in the flow record: Kentik adds it from the device. Filter on a site, and all you see is "
-            "that site's.",
+     "look": "Your seven devices, each sending, and the last hour by site, by application and by device.",
+     "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. A device missing? Run python3 lab.py onboard. "
+              "Lost? Follow your instructor's screen.",
+     "key": "One set of flow, three questions: group by site, by application or by device. The site isn't in the "
+            "flow record: Kentik adds it from the device.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Nothing is wrong. The students added three devices by hand and lab.py up the rest: Lab network (edge-rtr-01 10.1.0.1, "
-               "core-sw-01 10.1.0.2, branch-rtr-01 10.2.0.1), Slow internet (slow-edge-01 10.11.0.1), DNS alert "
-               "(dns-edge-01 10.12.0.1), Website down (web-edge-01 10.13.0.1) and Branch outage (branch-edge-01 "
-               "10.14.0.1). Each site's trouble runs ten minutes in every thirty. Don't explain those yet: they are "
-               "the cases. Kentik SE team: confirm the dimension to group by site in Data Explorer."},
+     "answer": "Nothing is wrong: this is an instructor-led tour (Brian, Dec 7, 2026). Drive it on the big screen "
+               "and let the room follow. 1. The devices list: all seven, three added by hand and the rest by "
+               "lab.py up. Lab network (edge-rtr-01 10.1.0.1, core-sw-01 10.1.0.2, branch-rtr-01 10.2.0.1), Slow "
+               "internet (slow-edge-01 10.11.0.1), DNS alert (dns-edge-01 10.12.0.1), Website down (web-edge-01 "
+               "10.13.0.1) and Branch outage (branch-edge-01 10.14.0.1). Show which are sending flow. 2. Data "
+               "Explorer, last hour, group by site: five sites, each from its devices. 3. Group by application: "
+               "web, DNS and the rest. 4. Group by device: the three Lab network devices see much of the same "
+               "traffic, which comes back on day 1. Point out the time range, the units and the table under the "
+               "chart as you go. Each site's trouble runs ten minutes in every thirty: don't explain it yet, those "
+               "are the cases. Kentik SE team: confirm the devices list's name and how it shows a device sending, "
+               "and the dimension names for site and application in Data Explorer."},
     {"id": "lab-2", "track": "flow", "engine": 2, "label": "Lab 2", "art": "still-nothing",
      "time": 10, "level": "Easy", "course": "lab-still-nothing",
      "line": "Devices added, export configured, and still no traffic.",
