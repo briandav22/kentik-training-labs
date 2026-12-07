@@ -1,6 +1,5 @@
 """The lab command: python3 lab.py <command>."""
 import argparse
-import getpass
 import os
 import signal
 import socket
@@ -526,8 +525,9 @@ def cmd_portal(args) -> int:
         cfg = portal.load()
         try:
             email = input("The email you sign in to Kentik with%s: " % (" [%s]" % cfg["email"] if cfg["email"] else "")).strip()
-            token = getpass.getpass("Your API token (it won't show as you type%s): "
-                                    % (". Enter keeps the saved one" if cfg["token"] else ""))
+            # Brian, Dec 7, 2026: show the token as it's typed or pasted. These are throwaway lab portals, and a
+            # token you can see is one you can check for a typo.
+            token = input("Your API token%s: " % (" (Enter keeps the saved one)" if cfg["token"] else "")).strip()
             region = input("Your portal's region, us or eu [%s]: " % cfg["region"]).strip()
             print("For NMS, optional (Enter skips): your Universal Agent's ID, and the name of an SNMP credential you "
                   "made in the portal (SNMP v2c, community public).")
@@ -542,6 +542,8 @@ def cmd_portal(args) -> int:
             print(problem, file=sys.stderr)
             return 1
         print("Saved in %s, readable only by you." % portal.env_path())
+        if token:
+            print("Token saved: %s   (check it against your portal)" % token)
         rc = portal.shell_file()
         if rc:
             print("Every new terminal now has them as KENTIK_EMAIL and KENTIK_API_TOKEN (%s reads the file).\n"
