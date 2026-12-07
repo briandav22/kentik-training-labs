@@ -91,6 +91,7 @@ Every lab is also a page in a browser: its ticket, its steps, the customer to as
 sudo python3 lab.py ui          # prints a link with a key in it: open it in a browser
 ```
 
+- On a lab's page, the left and right arrow keys go to the previous and next lab.
 - On a lab's page, **Launch this lab** runs `lab.py up` (if the network isn't running) and `lab.py start <n>`. **Check my work** is `lab.py check`, **Back to healthy** is `start 0`, and **Stop the lab network** is `lab.py down`. What the host prints shows on the page.
 - It listens on `127.0.0.1` only, and every call must carry the key from the link. To use it from a laptop: `ssh -L 8090:127.0.0.1:8090 <you>@<lab host>` and open the same link, or start it with `--host 0.0.0.0`, which prints a link with the host's address (anyone with that link who can reach the host can use it).
 - Started without `sudo`, it shows every lab and gives you the command to run instead of launching.

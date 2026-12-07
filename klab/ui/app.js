@@ -427,10 +427,26 @@
   }
 
   // The next tile in order, done or not (Brian, Dec 7, 2026: skipping the ones marked done sent setup to lab 2).
-  function nextLab(l) {
+  function nextLab(l, step) {
     const list = S.cat.labs.filter(x => !x.page);
     const i = list.findIndex(x => x.id === l.id);
-    return i >= 0 ? list[i + 1] || null : null;
+    return i >= 0 ? list[i + (step || 1)] || null : null;
+  }
+
+  // On a lab's page, the left and right arrow keys go to the previous and next lab (Brian, Dec 7, 2026), unless
+  // someone is typing or holds a modifier.
+  function arrowKeys(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const r = route();
+    if (r.page !== 'lab' || !S.cat) return;
+    const l = S.cat.labs.find(x => x.id === r.id);
+    const to = l && nextLab(l, e.key === 'ArrowRight' ? 1 : -1);
+    if (!to) return;
+    e.preventDefault();
+    location.hash = '#/lab/' + to.id;
   }
 
   // ---- the panel on the right: run it
@@ -1020,6 +1036,7 @@
       window.scrollTo(0, 0);
       $('#main').focus({ preventScroll: true });
     });
+    document.addEventListener('keydown', arrowKeys);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !S.keyProblem) poll(); });
     try {
       const [cat, st] = await Promise.all([api('/api/catalog'), api('/api/status')]);
