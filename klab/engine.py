@@ -15,7 +15,7 @@ import sys
 import time
 from typing import Dict, Optional
 
-from . import events, sflow, site, sites, snmpsim, state, traffic
+from . import events, sflow, site, sites, snmp, snmpsim, state, traffic
 from .netflow import Exporter
 
 
@@ -36,6 +36,7 @@ class Engine:
         self.load = {}                  # device -> bits per second in the last tick
         self.events = sender            # syslog and traps, or None
         self.snmp = None                # a snmpsim.Server, once main() starts one
+        self.snmp_holder = ""           # what holds UDP 161 on every address, if something does
         self.agent_port = site.AGENT_PORT  # where the sites' routers send, whatever a lab does to the other three
         self.flow = "netflow"           # what the devices sent in the last tick: "netflow" or "sflow"
 
@@ -168,7 +169,7 @@ class Engine:
                            for d in self.devices}}
         if self.snmp:
             out["snmp"] = {"answering": sorted(self.snmp.addresses), "problems": self.snmp.problems,
-                           "requests": self.snmp.requests()}
+                           "requests": self.snmp.requests(), "holder": self.snmp_holder}
         if self.events:
             out["events"] = dict(self.events.sent)
         return out
@@ -186,8 +187,15 @@ def main() -> int:
     eng = Engine(log=log, sender=events.Sender(st.get("collector", "127.0.0.1"), bind=st.get("bind", True), log=log))
     if hasattr(os, "geteuid") and os.geteuid() == 0:        # port 161 needs root
         eng.snmp = snmpsim.Server(eng.devices, eng.boot, eng.counters, eng.link, eng.load).start()
-        for problem in eng.snmp.problems:
-            log("SNMP: " + problem)
+        held = snmp.every_address() if eng.snmp.problems else None
+        if held:                                            # one cause for every device: say it once
+            eng.snmp_holder = "%s (pid %d)" % (held[1], held[0])
+            log("SNMP: %s answers SNMP on every address of this host, so no device can answer on UDP 161. "
+                "%s" % (eng.snmp_holder, "sudo python3 lab.py up moves it to 127.0.0.1." if held[1] == "snmpd"
+                                        else "Stop it, then: sudo python3 lab.py up"))
+        else:
+            for problem in eng.snmp.problems:
+                log("SNMP: " + problem)
         log("SNMP: %d of %d devices answer on UDP 161, community %s"
             % (len(eng.snmp.addresses), len(eng.devices), snmpsim.COMMUNITY))
     else:

@@ -61,6 +61,27 @@ def _need_root(what: str) -> bool:
     return False
 
 
+def _free_snmp_port() -> bool:
+    """Something on this host answering SNMP on every address leaves UDP 161 to no device. If it is the host's
+    snmpd, make it answer on 127.0.0.1 only (lab 11 still works); `down` puts it back. True if it moved."""
+    held = snmp.every_address()
+    if not held:
+        return False
+    pid, name = held
+    if name != "snmpd":
+        print("%s (pid %d) answers SNMP on every address of this host, so the lab's devices can't answer SNMP. "
+              "Flow, syslog and traps still work. For NMS, stop it, then run this again." % (name, pid))
+        return False
+    problem = snmp.listen_local()
+    if problem:
+        print("This host's snmpd answers SNMP on every address, so the lab's devices can't answer SNMP. " + problem
+              + " Flow, syslog and traps still work.", file=sys.stderr)
+        return False
+    print("This host's snmpd answered SNMP on every address, so the lab's devices couldn't. It answers on "
+          "127.0.0.1 only now; sudo python3 lab.py down puts it back.")
+    return True
+
+
 def _ticket(n: int) -> None:
     lab = labs.LABS[n]
     print("\n  Lab %d: %s" % (n, lab["title"]))
@@ -93,12 +114,17 @@ def cmd_up(args) -> int:
             st["lab"], st["sample"] = 0, state.baseline()["sample"]
             print("Lab 5 only works when the lab network sends NetFlow, so it is closed now.")
         state.save(st)
+    moved = _free_snmp_port()
     pid = _pid()
     if pid and _sender_is_older():
         _stop(pid)
         pid = None
         print("The lab network was running an older copy of the labs, from before your last update. "
               "It starts again with this one.")
+    elif pid and moved:
+        _stop(pid)
+        pid = None
+        print("The lab network starts again, so its devices answer SNMP.")
     if pid:
         if flow != was:
             print("The lab network is running. Its devices send %s from now on, instead of %s."
@@ -155,6 +181,7 @@ def cmd_down(args) -> int:
     if st.get("snmp"):
         problem = snmp.configure(False) or problem
     system.aliases(remove=True)
+    problem = snmp.restore_listen() or problem          # snmpd answers where it did before up or lab 11
     clean = state.baseline()
     clean["flow"] = st.get("flow", "netflow")       # NetFlow or sFlow is a choice, not something a lab left behind
     state.save(clean)
@@ -382,6 +409,13 @@ def cmd_status(args) -> int:
         for d, s in stats["devices"].items():
             print("  %-14s %7d %s" % (d, s["flows"], "sFlow samples sent (1 packet in %d)" % sflow.rate(d)
                                       if sent_sflow else "flow records sent"))
+        snmp_now = stats.get("snmp")
+        if snmp_now is not None:
+            n_ok, n_all = len(snmp_now.get("answering", [])), len(sites.devices())
+            line = "SNMP:        %d of %d devices answer on UDP 161" % (n_ok, n_all)
+            if snmp_now.get("holder"):
+                line += "; %s holds it on every address (sudo python3 lab.py up)" % snmp_now["holder"]
+            print(line)
     if args.reveal:
         print("\nFor the instructor (this gives the lab away):")
         print("  devices send to   %s:%d" % (st["collector"], st["port"]))

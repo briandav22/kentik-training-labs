@@ -135,7 +135,7 @@ Lab 1 is a tour: nothing is wrong. Labs 2 to 5 are about getting flow into Kenti
 
 ## How it works
 
-Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 (or sFlow, below) from each address to the agent on `127.0.0.1`. Run as root, every device also answers SNMP v1 and v2c on its own address (UDP 161, community `public`: the system group, the interface tables with counters from the traffic it really carried, and a CPU and memory), and sends syslog (UDP 514) to the agent from its address; the Branch outage router also sends SNMP traps (UDP 162) when its link goes down and comes back. If something else already holds port 161 on an address, that device skips SNMP and the sender's log says so. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added. After an update (`git pull`), `up` restarts a sender that is still running the old copy, which might not even have all seven devices.
+Kentik tells devices apart by the address their flow comes from. `lab.py up` adds each device's address to the host's loopback interface, and a background sender exports NetFlow v9 (or sFlow, below) from each address to the agent on `127.0.0.1`. Run as root, every device also answers SNMP v1 and v2c on its own address (UDP 161, community `public`: the system group, the interface tables with counters from the traffic it really carried, and a CPU and memory), and sends syslog (UDP 514) to the agent from its address; the Branch outage router also sends SNMP traps (UDP 162) when its link goes down and comes back. If the host's own snmpd answers on every address, no device could answer on UDP 161, so `up` makes snmpd answer on 127.0.0.1 only (lab 11 still works) and `down` puts it back ([below](#when-the-devices-dont-answer-snmp)). If something else holds port 161, that device skips SNMP and the sender's log says what holds it. Nothing leaves the host except what the agent sends to Kentik. `lab.py down` removes the addresses, the sender, and anything a lab added. After an update (`git pull`), `up` restarts a sender that is still running the old copy, which might not even have all seven devices.
 
 `lab.py up` then adds five sites and the seven devices to your portal through the Kentik API (the Site and Device APIs), each device in its site and on your portal's Free Flowpak Plan, sending from its address, with NMS polling through your agent if you gave its ID and an SNMP credential's name. It only adds: nothing in your portal is changed or removed (`python3 lab.py portal reset` takes the labs' own devices and sites out again). Flow devices always go on the Free Flowpak Plan, because other plans can refuse them: a DNS Analytics plan takes only DNS Server devices. If your portal has no Free Flowpak Plan, `up` adds nothing to it and lists the plans it has; set `KENTIK_PLAN_ID` to pick one by hand.
 
@@ -171,6 +171,20 @@ With sFlow:
 2. Start the network: `sudo python3 lab.py up --flow sflow` on one host, `sudo python3 lab.py up --flow netflow` on the other. Note the time each one finishes adding the devices.
 3. Every minute or two, note the time and run `python3 lab.py agent`. Its status page lists the addresses the agent hears from that match no device in Kentik; note when the seven addresses stop showing there.
 4. In each portal, note when each device first shows traffic (Data Explorer, the last 15 minutes, by device).
+
+## When the devices don't answer SNMP
+
+Run as root, each device answers SNMP on its own address, UDP 161. Only one program can hold that port on an address, and a program that answers on every address (0.0.0.0) holds it on all of them. Brian's Launchpad host did (Dec 7, 2026): its own snmpd was set to answer on every address, so the sender's log said `Address already in use` for all seven devices and `0 of 7 devices answer`.
+
+`sudo python3 lab.py up` deals with it. If the host's snmpd answers on every address, `up` comments out its `agentAddress` lines in `/etc/snmp/snmpd.conf` (each starting `#klab off: `), adds `agentAddress udp:127.0.0.1:161` under a `# klab listen` line, restarts snmpd and checks it answers on 127.0.0.1 only. A sender that is already running starts again, so its devices answer. `sudo python3 lab.py down` puts the file back as it was and restarts snmpd. Lab 11 does the same, since its snmpd couldn't start next to the devices otherwise.
+
+If snmpd's address is set somewhere else (on Ubuntu 14.04, perhaps the options in `/etc/default/snmpd`), `up` leaves the file as it was and says so; and if another program holds the port, `up` names it and changes nothing. Flow, syslog and traps work either way. To see what holds the port:
+
+```
+sudo ss -ulnp | grep ':161 '
+grep SNMP /var/tmp/klab/sender.log | tail -2
+python3 lab.py status
+```
 
 ## For the instructor
 

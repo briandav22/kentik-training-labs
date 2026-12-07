@@ -24,8 +24,8 @@ fi
 
 python3 - <<'PY'
 import sys
-if sys.version_info < (3, 8):
-    sys.exit("The labs need Python 3.8 or later; this host has %d.%d" % sys.version_info[:2])
+if sys.version_info < (3, 4):
+    sys.exit("The labs need Python 3.4 or later; this host has %d.%d" % sys.version_info[:2])
 print("Python %d.%d is fine." % sys.version_info[:2])
 PY
 
