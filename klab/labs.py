@@ -43,7 +43,12 @@ def _healthy(st: Dict) -> None:
 
 
 def _wrong_port(st: Dict) -> None:
-    st["port"] = 2055
+    st["ports"] = {"edge-rtr-01": 2055}
+
+
+def _fix_port(st: Dict) -> str:
+    st["ports"] = {}
+    return "Done. edge-rtr-01 now exports to UDP %d, like the other two." % st["port"]
 
 
 def _wrong_source(st: Dict) -> None:
@@ -81,10 +86,11 @@ def _check_1(st: Dict) -> Tuple[bool, List[str]]:
 
 
 def _check_2(st: Dict) -> Tuple[bool, List[str]]:
-    if system.listening(st["port"]):
-        return True, ["The devices send to UDP %d and something on this host is listening there." % st["port"],
-                      "Give it a few minutes, then look for the devices' traffic in the portal."]
-    return False, ["The devices are sending, but nothing on this host is listening where they send."]
+    port = int((st.get("ports") or {}).get("edge-rtr-01") or st["port"])
+    if system.listening(port):
+        return True, ["edge-rtr-01 sends to UDP %d and something on this host is listening there." % port,
+                      "Give it a few minutes, then look for its traffic in the portal."]
+    return False, ["edge-rtr-01 is sending, but nothing on this host is listening where it sends."]
 
 
 def _check_3(st: Dict) -> Tuple[bool, List[str]]:
@@ -120,17 +126,19 @@ LABS = {
                   "The site isn't in the flow record; Kentik adds it from the device. Filter on one site, and "
                   "everything you see is that site's."]},
     2: {"title": "Still nothing",
-        "ticket": ["Our engineer rebuilt flow export on our three devices last night. They're still in Kentik with the",
-                   "right addresses, but since then Kentik shows no traffic from any of them. Can you find out why?"],
+        # Brian, Dec 11, 2026: guided from the page. One device, one tcpdump, and lab.py fix has the customer fix it.
+        "ticket": ["We're onboarding our devices into Kentik with you. edge-rtr-01 answers SNMP, and its flow IP,",
+                   "10.1.0.1, is set in the portal. But Kentik shows no flow from it. Can you find out why?"],
         "fault": _wrong_port,
+        "fix": _fix_port,
         "answers": {"port": "The default, I assume. Our engineer built it from an old template and he's out today.",
-                    "changes": "Only the rebuild last night. Nothing has worked since."},
+                    "changes": "We set up flow export on edge-rtr-01 yesterday. It hasn't shown any flow yet."},
         "check": _check_2,
-        "hints": ["Don't take anyone's word for it. Is flow arriving at this host at all? You can look.",
-                  "sudo tcpdump -i lo -n udp    The four sites' routers (10.11 to 10.14) send here too. Look at "
-                  "where the lab network's packets go, not only where they're from.",
-                  "The devices send to a different port from the one the agent listens on. Either side can change: "
-                  "ask the customer (lab.py tell port <number>), or have the agent listen on their port too."]},
+        "hints": ["Don't take anyone's word for it. Is edge-rtr-01's flow arriving at this host? You can look.",
+                  "sudo tcpdump -i any -n host 10.1.0.1    Read where its flow goes: the address and port after the "
+                  "arrow. Where does the Universal Agent listen?",
+                  "edge-rtr-01 sends its flow to a port the agent doesn't listen on. sudo python3 lab.py fix has the "
+                  "customer point it at the agent's port."]},
     3: {"title": "One device missing",
         "ticket": ["Two of our three devices look fine in Kentik now. edge-rtr-01 shows nothing.",
                    "It's our internet edge, so it's the one we care about most."],

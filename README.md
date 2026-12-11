@@ -49,6 +49,7 @@ python3 lab.py status           # the sites, their routers, and what each device
 | `python3 lab.py ticket` | Shows the open ticket again |
 | `python3 lab.py ask` | Lists what you can ask the customer; `ask port` asks it |
 | `sudo python3 lab.py tell …` | Asks the customer to change something on their devices |
+| `sudo python3 lab.py fix` | The customer fixes what you found, in labs that offer it (lab 2) |
 | `python3 lab.py hint` | A hint. `hint 2` and `hint 3` say more |
 | `sudo python3 lab.py check` | Tells you whether the lab is solved on this host |
 | `python3 lab.py snmp test <community>` | Lab 11: asks this host its name over SNMP, the way the agent would |

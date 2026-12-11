@@ -90,13 +90,17 @@ window.KlabArt = (() => {
           + circle(234, y, 1.8, { f: 'var(--purple-s)' });
       }).join(''),
 
-    'still-nothing': () => [22, 54, 86].map(y => router(16, y - 11)).join('')
-      + [22, 54, 86].map(y => path(`M62 ${y} C 100 ${y}, 104 64, 132 64`, { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' })).join('')
-      + sq(84, 27) + sq(100, 56) + sq(84, 85) + sq(120, 64)
+    // still-nothing (Brian, Dec 11, 2026): one router, SNMP answering and its flow IP set, still no flow. The
+    // symptom only: never where the flow goes.
+    'still-nothing': () => router(16, 53)
+      + path('M62 64 C 96 64, 104 64, 132 64', { s: 'var(--c-purple)', sw: 1.4, dash: '4 4' }) + sq(88, 64) + sq(116, 64)
       + win(150, 18, 136, 94)
-      + ['edge', 'core', 'branch'].map((n, k) => text(160, 48 + k * 22, n, { a: 'start', size: 11, c: 'var(--text-3)' })
-        + path(`M206 ${48 + k * 22} h70`, { s: 'var(--border-strong)', sw: 1.5 })).join('')
-      + text(276, 104, '0', { a: 'end', size: 11, c: 'var(--text-3)' }),
+      + text(160, 42, 'edge-rtr-01', { a: 'start', size: 11, w: 500, c: 'var(--text-2)' })
+      + [['SNMP', 'ok'], ['flow IP', '10.1.0.1'], ['flow', '0']].map(([k, v], i) => {
+        const y = 63 + i * 18, bad = i === 2;
+        return text(160, y, k, { a: 'start', size: 10.5, c: 'var(--text-3)' })
+          + text(276, y, v, { a: 'end', size: 10.5, mono: i === 1, w: bad ? 500 : 400, c: bad ? 'var(--amber-h)' : i === 0 ? 'var(--green-h)' : 'var(--text-2)' });
+      }).join(''),
 
     'one-missing': () => win(20, 12, 262, 104)
       + [['edge-rtr-01', null], ['core-sw-01', [.4, .6, .5, .8, .7, .9, .6, .8]], ['branch-rtr-01', [.3, .5, .4, .6, .5, .7, .5, .6]]]

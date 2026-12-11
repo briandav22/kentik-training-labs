@@ -135,7 +135,10 @@ class Engine:
             self._count(device, records)
             if sampling:
                 records = traffic.sample(records, int(st["sample"].get(device, 1)), self.rng)
-            n, sent_bits[device] = self._send(device, records, now, collector, st)
+            to = collector
+            if (st.get("ports") or {}).get(device):           # one device sending somewhere else (lab 2)
+                to = (collector[0], int(st["ports"][device]))
+            n, sent_bits[device] = self._send(device, records, now, to, st)
             sent += n
         for device, records in sites.generate(interval, now, self.rng, st.get("sites")).items():
             true_bits[device] = traffic.bits(records)

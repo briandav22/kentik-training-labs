@@ -325,6 +325,7 @@ def cmd_tell(args) -> int:
     if len(r) == 2 and r[0] == "port" and r[1].isdigit() and 0 < int(r[1]) < 65536:
         system.firewall(int(st["port"]), False)
         st["port"] = int(r[1])
+        st["ports"] = {}                                # all three, edge-rtr-01 included
         if st["firewall"]:
             system.firewall(st["port"], True)
         print("%s: Done. All three devices now export to UDP %d." % (who, st["port"]))
@@ -340,6 +341,22 @@ def cmd_tell(args) -> int:
               file=sys.stderr)
         return 1
     state.save(st)
+    return 0
+
+
+def cmd_fix(args) -> int:
+    """The customer fixes what the open lab found, when the lab offers that (lab 2)."""
+    if _need_root("fix"):
+        return 1
+    st = state.load()
+    n = st["lab"]
+    fix = labs.LABS[n].get("fix") if n else None
+    if not fix:
+        print("No lab with a fix is open. This one is yours to find and fix.", file=sys.stderr)
+        return 1
+    print("%s: %s" % (labs.CUSTOMER.split(",")[0], fix(st)))
+    state.save(st)
+    print("Now check your work: sudo python3 lab.py check")
     return 0
 
 
@@ -420,6 +437,8 @@ def cmd_status(args) -> int:
     if args.reveal:
         print("\nFor the instructor (this gives the lab away):")
         print("  devices send to   %s:%d" % (st["collector"], st["port"]))
+        for d, p in sorted((st.get("ports") or {}).items()):
+            print("  %-14s sends to %s:%d instead" % (d, st["collector"], p))
         for d in site.DEVICES:
             print("  %-14s from %-10s sampling 1 in %d%s" % (d, site.DEVICES[d][st["source"][d]],
                                                            sflow.rate(d) if sflow_on else st["sample"][d],
@@ -598,6 +617,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s = sub.add_parser("hint", help="a hint for the open lab")
     s.add_argument("n", nargs="?", type=int, default=1)
     s.set_defaults(fn=cmd_hint)
+    sub.add_parser("fix", help="the customer fixes what you found, in labs that offer it (sudo)").set_defaults(fn=cmd_fix)
     sub.add_parser("check", help="is the open lab solved?").set_defaults(fn=cmd_check)
     s = sub.add_parser("ui", help="the lab site in your browser (sudo to launch labs from it)")
     s.add_argument("--port", type=int, default=8090)

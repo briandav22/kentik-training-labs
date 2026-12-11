@@ -31,7 +31,8 @@ TRACKS = [   # type: List[Dict]
 # time in minutes, level, course (the lesson that sends the room here), line (the tile's one line),
 # goal, find (what to find out), steps (text, or {"cmd", "text"}), look, stuck, key (the takeaway),
 # needs and adds (the portal before and after: what a reset takes out), answer (instructor only), and tour (the
-# instructor drives it on the big screen: the page shows no commands, questions or hints).
+# instructor drives it on the big screen: the page shows no commands, questions or hints), and guided (its steps
+# lead the way and lab.py fix makes the change: no customer questions).
 LABS = [     # type: List[Dict]
     # ---------------------------------------------------------------- get set up
     {"id": "setup", "track": "setup", "engine": None, "label": "Setup", "title": "Set up your host", "art": "setup",
@@ -222,25 +223,36 @@ LABS = [     # type: List[Dict]
                "only, so leave five minutes before Data Explorer. Kentik SE team: confirm the custom dimension "
                "name rule (Kentik may want a c_ prefix), that a populator can match source or destination, that a "
                "custom application takes a protocol, port and addresses, and that both apply only to new flow."},
-    {"id": "lab-2", "track": "flow", "engine": 2, "label": "Lab 2", "art": "still-nothing",
+    # Guided from the page (Brian, Dec 11, 2026): one device, one tcpdump, and lab.py fix has the customer fix it.
+    # No customer questions on its page.
+    {"id": "lab-2", "track": "flow", "engine": 2, "guided": True, "label": "Lab 2", "art": "still-nothing",
      "time": 10, "level": "Easy", "course": "lab-still-nothing",
-     "line": "Devices added, export configured, and still no traffic.",
-     "goal": "Work out why the agent receives nothing, and fix it.",
-     "find": ["Is flow arriving at the host at all?", "Is it arriving where the agent listens?",
-              "Who has to change something: the customer, or us?"],
+     "line": "SNMP works, the flow IP is set, and still no flow.",
+     "goal": "You're onboarding the customer's devices into Kentik. One answers SNMP and has its flow IP set, but "
+             "shows no flow. Find out why, and get it fixed.",
+     "find": ["Is edge-rtr-01's flow arriving at this host?", "Where is it going: which address and port?",
+              "Does that match where the Universal Agent listens?"],
      "steps": [
          {"cmd": "sudo python3 lab.py start 2", "text": "Open the ticket."},
-         "Ask the customer whatever you like. Notice what they're sure of and what they aren't.",
-         {"cmd": "sudo tcpdump -i lo -n -c 20 udp", "text": "Look at the flow yourself. Read the lab network's lines "
-          "(10.1 and 10.2): where from, and where to."},
-         {"cmd": "sudo python3 lab.py check", "text": "Fix it, then check your work."},
+         "Look at [edge-rtr-01](https://portal.kentik.com/v4/infrastructure/devices/edge-rtr-01) in your portal. "
+         "It answers SNMP and its flow IP is `10.1.0.1`, but no flow shows.",
+         {"cmd": "sudo tcpdump -i any -n host 10.1.0.1", "text": "Watch what edge-rtr-01 sends to this host. On each "
+          "line, read where it's going: the address and port after the arrow. Ctrl+C stops it."},
+         "Compare that with where the Universal Agent listens for flow: UDP `9995`.",
+         {"cmd": "sudo python3 lab.py fix", "text": "Found it? Have the customer fix it."},
+         {"cmd": "sudo python3 lab.py check", "text": "Check your work. A few minutes later, edge-rtr-01's flow shows "
+          "in your portal."},
      ],
-     "look": "Check says the devices send to a port where something is listening, and traffic returns in your portal.",
+     "look": "Check says edge-rtr-01 sends where something is listening, and its flow shows in your portal.",
      "stuck": "Take a hint: they get more specific each time.",
      "key": "Don't take anyone's word for it. Look at the packets.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "The devices send to UDP 2055; the agent listens on 9995. Both fixes are right: the customer changes "
-               "the export (lab.py tell port 9995), or the agent listens on 2055 too."},
+     "answer": "edge-rtr-01 sends its flow to UDP 2055; the Universal Agent listens on 9995, so nothing picks it up. "
+               "tcpdump shows 10.1.0.1 > 127.0.0.1.2055, and the host answering each packet with ICMP port "
+               "unreachable (it also shows SNMP to 10.1.0.1 and syslog from it, which are fine). The other two "
+               "devices send to 9995. sudo python3 lab.py fix has the customer point the export at 9995. In the "
+               "field there are two right fixes: the customer changes the export, or the agent listens on their port "
+               "too. Kentik SE team: confirm where the agent's flow port is set."},
     {"id": "lab-3", "track": "flow", "engine": 3, "label": "Lab 3", "art": "one-missing",
      "time": 10, "level": "Medium", "course": "lab-one-missing",
      "line": "Two devices look fine. The one that matters most shows nothing.",
@@ -584,7 +596,7 @@ def public(lab: Dict) -> Dict:
         out.setdefault("title", eng["title"])
         out["ticket"] = {"from": labs.CUSTOMER, "lines": eng["ticket"]}
         out["hints"] = 0 if lab.get("tour") else len(eng["hints"])
-        if not lab.get("tour"):
+        if not (lab.get("tour") or lab.get("guided")):     # a guided lab's steps say what to do
             out["asks"] = sorted(set(labs.QUESTIONS))
     else:
         out["hints"] = 0

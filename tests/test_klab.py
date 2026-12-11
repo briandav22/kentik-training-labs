@@ -128,6 +128,29 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(all(r["bytes"] >= r["pkts"] > 0 for r in got))
         self.assertEqual(ids, set(range(1, 8)))         # the labs' three and the sites' four, each its own exporter
 
+    def test_lab_2_sends_only_edge_rtr_01_somewhere_else(self):
+        eng = self.engine(5)
+        other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        other.bind(("127.0.0.1", 0))
+        other.settimeout(0.3)
+        self.addCleanup(other.close)
+        self.st["ports"] = {"edge-rtr-01": other.getsockname()[1]}
+        for i in range(5):
+            eng.tick(1.0, 1_900_000_000.0 + i, self.st)
+        ids, moved = set(), set()
+        self.drain(ids)
+        edge = 1 + list(eng.devices).index("edge-rtr-01")
+        try:
+            templates = {}
+            while True:
+                hdr, got = netflow.decode(other.recvfrom(65535)[0], templates)
+                if got:
+                    moved.add(hdr["source_id"])
+        except socket.timeout:
+            pass
+        self.assertEqual(moved, {edge})
+        self.assertTrue(ids and edge not in ids)            # the other two still send to the agent's port
+
     def test_the_sites_keep_sending_to_the_agent_whatever_a_lab_does(self):
         eng = self.engine(4, sites_to=self.rx)
         t0 = 1_900_000_000.0
@@ -213,7 +236,7 @@ class EngineTest(unittest.TestCase):
 
 class LabsTest(unittest.TestCase):
     def test_each_fault_changes_exactly_what_it_should(self):
-        want = {1: set(), 2: {"port"}, 3: {"source"}, 4: {"firewall"}, 5: {"sample"}, 6: {"sites"}, 7: {"sites"},
+        want = {1: set(), 2: {"ports"}, 3: {"source"}, 4: {"firewall"}, 5: {"sample"}, 6: {"sites"}, 7: {"sites"},
                 8: {"sites"}, 9: {"scenario"}, 10: {"scenario"}, 11: {"snmp"}, 12: {"sites"}}
         self.assertEqual(set(labs.LABS), set(want))
         for n, lab in labs.LABS.items():
@@ -362,6 +385,21 @@ class CliTest(unittest.TestCase):
             rc, text = run(*argv)
             self.assertEqual(rc, 1)
             self.assertIn("sudo python3 lab.py", text)
+
+    def test_fix_has_the_customer_fix_lab_2_and_only_labs_with_a_fix(self):
+        if os.geteuid() != 0:
+            self.skipTest("fix needs root")
+        st = state.baseline()
+        st["lab"] = 2
+        labs.LABS[2]["fault"](st)
+        state.save(st)
+        rc, text = run("fix")
+        self.assertEqual((rc, state.load()["ports"]), (0, {}))
+        self.assertIn("edge-rtr-01", text)
+        st = state.baseline()
+        st["lab"] = 3
+        state.save(st)
+        self.assertEqual(run("fix")[0], 1)
 
     def test_ask_lists_questions_then_answers(self):
         state.save(state.baseline())

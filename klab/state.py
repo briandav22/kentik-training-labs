@@ -17,6 +17,7 @@ def path(name: str) -> str:
 def baseline() -> Dict:
     """A healthy customer: every device sends from its Flow IP to the agent's port, unsampled, no firewall."""
     return {"lab": 0, "collector": "127.0.0.1", "port": site.AGENT_PORT,
+            "ports": {},                                       # device -> the port it sends to instead (lab 2)
             "flow": "netflow",                                 # or "sflow": lab.py up --flow, kept until changed
             "source": {d: "ip" for d in site.DEVICES},       # "ip" (the Flow IP) or "other_ip"
             "sample": {d: 1 for d in site.DEVICES},
