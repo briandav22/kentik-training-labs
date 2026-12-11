@@ -42,12 +42,15 @@
   // The catalog's text marks: **bold** and `code`.
   function rich(text) {
     const frag = document.createDocumentFragment();
-    const re = /\*\*(.+?)\*\*|`([^`]+)`/g;
+    // **bold**, `code`, and [a link](https://…): only https links, opened in a new tab (Brian, Dec 11, 2026:
+    // the onboarding steps link to the portal's pages).
+    const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
     let last = 0, m;
     text = String(text || '');
     while ((m = re.exec(text))) {
       if (m.index > last) frag.append(text.slice(last, m.index));
-      frag.append(m[1] != null ? h('b', null, m[1]) : h('code', null, m[2]));
+      frag.append(m[1] != null ? h('b', null, m[1]) : m[2] != null ? h('code', null, m[2])
+        : h('a', { href: m[4], target: '_blank', rel: 'noopener noreferrer' }, m[3]));
       last = re.lastIndex;
     }
     if (last < text.length) frag.append(text.slice(last));
@@ -404,7 +407,11 @@
       paint();
     });
     paint();
-    li.append(btn, h('div', { class: 'step-text' }, rich(text), typeof s === 'object' && s.cmd ? cmdBox(s.cmd) : null));
+    // A step can carry a screenshot of the portal: small here, full size in a new tab.
+    const shot = typeof s === 'object' && s.shot
+      ? h('a', { class: 'step-shot', href: s.shot.src, target: '_blank', rel: 'noopener', title: 'Open full size' },
+        h('img', { src: s.shot.src, alt: s.shot.alt, loading: 'lazy' })) : null;
+    li.append(btn, h('div', { class: 'step-text' }, rich(text), typeof s === 'object' && s.cmd ? cmdBox(s.cmd) : null, shot));
     return li;
   }
 

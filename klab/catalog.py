@@ -76,14 +76,21 @@ LABS = [     # type: List[Dict]
      "steps": [
          {"cmd": "sudo python3 lab.py up --no-portal", "text": "Start the lab network. Nothing goes into your portal "
           "yet: you add the first three devices yourself."},
-         "In your portal, add an SNMP credential called `klab`: SNMP v2c, community `public`.",
-         {"portal": True, "cmd": "10.1.0.1,10.1.0.2,10.2.0.1", "text": "In your portal, run an SNMP discovery through your Universal "
-          "Agent on these three addresses: copy them and paste them into the discovery. Three devices should answer."},
-         "Add the three devices it found, on your portal's **Free Flowpak Plan**. Keep their names: edge-rtr-01, "
-         "core-sw-01 and branch-rtr-01.",
-         "Open each device's settings and give it its flow IP: the address it was found at.",
+         # Brian, Dec 11, 2026: say where each thing is in the portal (his wording, tidied), with links.
+         "In your portal, open the [credential vault](https://portal.kentik.com/v4/settings/credentials) and choose "
+         "**Add Credential**. Name it `klab`, choose **SNMP v2 Community String** as the **Type**, and set the "
+         "community to `public`.",
+         {"portal": True, "cmd": "10.1.0.1,10.1.0.2,10.2.0.1",
+          "shot": {"src": "shots/onboard-discovery.png", "alt": "Setup NMS, step 2: the three addresses in IP Range, "
+                   "the klab credential, and the Universal Agent as the Collection Agent"},
+          "text": "Open [Devices](https://portal.kentik.com/v4/infrastructure/devices), choose **Add Device**, then "
+          "**Add NMS Device**. Paste these addresses into **IP Range**, pick `klab` under **Credentials** and your "
+          "Universal Agent as the **Collection Agent**, then **Start Discovery**. Three devices should answer: import "
+          "them and keep their names (edge-rtr-01, core-sw-01, branch-rtr-01)."},
+         "Edit each device it found. Set its **Sending IP** to the same address as its SNMP IP, and choose the "
+         "**Free Flowpak Plan** as its plan.",
      ],
-     "look": "Three devices in your portal, each with SNMP and its flow IP.",
+     "look": "Three devices in your portal, each with SNMP, its sending IP and the Free Flowpak Plan.",
      "stuck": "Discovery found nothing? Check the community is `public` and the agent's SNMP capability is on. "
               "`python3 lab.py status` says whether the devices answer SNMP. Anything else: ask your instructor.",
      "key": "Discovery finds a device by asking it over SNMP. Flow needs one more thing: the address its flow comes "
@@ -95,9 +102,11 @@ LABS = [     # type: List[Dict]
                "so the flow IP is the address it was found at. Keeping the names matters: the next step, lab.py up, "
                "skips devices already there by name (or by flow IP). Collect anyone whose discovery found nothing: "
                "usually the agent's SNMP capability is off, or the host's own snmpd held UDP 161 (lab.py up moves "
-               "it; status says so). Kentik SE team: confirm in a trial portal where SNMP discovery and SNMP "
-               "credentials are, that discovered devices take the device's sysName, and where a device's flow IP "
-               "and plan are set."},
+               "it; status says so). Brian confirmed the portal path on Dec 11, 2026: the credential vault (Add "
+               "Credential, SNMP v2 Community String), Devices, Add Device, Add NMS Device (Setup NMS: IP Range, "
+               "Credentials, Collection Agent, Start Discovery), then each device's Sending IP and plan. The links are "
+               "the US portal; EU students use portal.kentik.eu. Kentik SE team: confirm that discovered devices "
+               "take the device's sysName."},
     {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Onboard the rest of the labs",
      "art": "start", "time": 10, "level": "Start here", "course": "get-connected",
      "line": "Five sites and the four other sites' routers, added to your portal by one command.",
