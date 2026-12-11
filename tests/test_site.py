@@ -73,7 +73,7 @@ class CatalogTest(unittest.TestCase):
                 if isinstance(s, dict) and s.get("shot"):
                     self.assertTrue(os.path.isfile(os.path.join(UI, s["shot"]["src"])) and s["shot"].get("alt"),
                                     lab["id"])
-            if lab.get("tour"):        # the instructor drives it: nothing to run, ask or hint on its page
+            if lab.get("tour") or lab.get("portal_only"):     # nothing to run, ask or hint on its page
                 self.assertFalse(any(isinstance(s, dict) and s.get("cmd") for s in lab["steps"]), lab["id"])
                 pub = catalog.public(lab)
                 self.assertEqual((pub["hints"], pub.get("asks")), (0, None), lab["id"])

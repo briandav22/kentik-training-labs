@@ -335,7 +335,8 @@
     const st = S.status || {};
     const track = S.cat.tracks.find(t => t.id === l.track);
     restoreHints(l);
-    const wrap = h('div', { class: 'lab' });
+    const solo = l.tour || l.portal_only;     // one centered column: nothing to run, ask or hint
+    const wrap = h('div', { class: 'lab' + (solo ? ' solo' : '') });
     wrap.append(h('a', { class: 'crumb', href: '#/' }, '← All labs'));
     wrap.append(h('div', { class: 'lab-head' },
       h('div', { class: 'lab-head-art', 'aria-hidden': 'true', html: window.KlabArt ? KlabArt.draw(l.art) : '' }),
@@ -356,8 +357,8 @@
       h('section', { class: 'card look' }, h('h3', null, 'What success looks like'), h('p', null, rich(l.look))),
       h('section', { class: 'card stuck' }, h('h3', null, 'If you’re stuck'), h('p', null, rich(l.stuck)))));
     mainCol.append(doneBlock(l, p));
-    // A tour has nothing to run, ask or hint: the instructor shows the room around on the big screen.
-    if (l.tour) {
+    // A tour (the instructor shows the room around) or a portal-only lab has nothing to run, ask or hint.
+    if (solo) {
       if (instructor()) mainCol.append(instructorCard(l));
       wrap.append(h('div', { class: 'lab-grid tour' }, mainCol));
       return wrap;

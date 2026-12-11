@@ -38,13 +38,13 @@ _SAAS = [
     ("CRM app", "198.51.100.40", 443, 6, 20, 30000, 320000, "wan"),   # the Lab network's CRM too: one custom app rule
     ("web", "203.0.113.11", 443, 6, 30, 20000, 450000, "wan"),
     ("DNS resolver", "198.51.100.55", 53, 17, 30, 70, 140, "wan"),
-    ("software updates", "192.0.2.80", 443, 6, 2, 6000, 1500000, "wan"),
+    ("software updates", "13.64.0.221", 443, 6, 2, 6000, 1500000, "wan"),
 ]
 
 SITES = [   # type: List[Dict]
     {"id": "slow", "name": "Slow internet", "lab": 6, "device": "slow-edge-01", "ip": "10.11.0.1", "offset": 0,
      "story": "The office's internet link fills up and every page crawls.",
-     "answer": "Nearly every user pulls software updates from 192.0.2.80 at once, filling the 100 Mbps internet "
+     "answer": "Nearly every user pulls software updates from 13.64.0.221 (Microsoft) at once, filling the 100 Mbps internet "
                "link (Gi0/0/0) for ten minutes. Spread or cache the updates.",
      "ifs": OrderedDict([(1, ("GigabitEthernet0/0/0", 100 * M, "Internet: ISP, 100 Mbps")),
                          (2, ("GigabitEthernet0/0/1", 1 * G, "LAN: office users"))]),
@@ -84,7 +84,9 @@ SITES = [   # type: List[Dict]
 BY_ID = OrderedDict((s["id"], s) for s in SITES)
 
 # The cast. Inside addresses are the sites' own; the outside ones are from the documentation ranges.
-UPDATE_SERVER = "192.0.2.80"          # Slow internet: where the big download comes from
+UPDATE_SERVER = "13.64.0.221"         # Slow internet: where the big download comes from. A real Microsoft address,
+                                      # not a documentation one (Brian, Dec 11, 2026), so Kentik's own enrichment
+                                      # names it: Source ASN, Source Public Cloud Provider and Service.
 WEB_SERVER = "10.13.60.10"            # Website down: web-01, the public website
 TRAIL_LAPTOP = "10.12.20.77"          # DNS alert: the laptop security flagged
 DB_SERVER = "10.12.60.40"             # DNS alert: db-01

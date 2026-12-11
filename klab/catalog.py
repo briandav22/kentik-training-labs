@@ -31,8 +31,9 @@ TRACKS = [   # type: List[Dict]
 # time in minutes, level, course (the lesson that sends the room here), line (the tile's one line),
 # goal, find (what to find out), steps (text, or {"cmd", "text"}), look, stuck, key (the takeaway),
 # needs and adds (the portal before and after: what a reset takes out), answer (instructor only), and tour (the
-# instructor drives it on the big screen: the page shows no commands, questions or hints), and guided (its steps
-# lead the way and lab.py fix makes the change: no customer questions).
+# instructor drives it on the big screen: the page shows no commands, questions or hints), guided (its steps
+# lead the way and lab.py fix makes the change: no customer questions), and portal_only (every step is in the
+# portal: like a tour, the page shows no commands, questions or hints).
 LABS = [     # type: List[Dict]
     # ---------------------------------------------------------------- get set up
     {"id": "setup", "track": "setup", "engine": None, "label": "Setup", "title": "Set up your host", "art": "setup",
@@ -273,7 +274,7 @@ LABS = [     # type: List[Dict]
               "at a time.",
      "key": "Group by, measure, filter. Twelve questions, three moves.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Top internet destination by bytes: software updates (192.0.2.80) or the shop (203.0.113.10). Top "
+     "answer": "Top internet destination by bytes: software updates (13.64.0.221) or the shop (203.0.113.10). Top "
                "internal server: app-01 (10.1.60.25). DNS (UDP 53 to 198.51.100.53) has the most flows and the fewest "
                "bytes. edge-rtr-01 and core-sw-01 send the most flow. The HQ total doubles across all devices because "
                "each conversation is seen by two of them. Run it as a race in pairs."},
@@ -285,20 +286,23 @@ LABS = [     # type: List[Dict]
      "goal": "Find what the traffic is, who is behind it, and what you'd tell the service desk.",
      "find": ["What is filling the internet link?", "Is it one person or everyone?",
               "What should change, and how will you know it worked?"],
+     # Brian, Dec 11, 2026: all in the portal, no commands; the trouble comes back by itself every half hour.
+     "portal_only": True,
      "steps": [
-         {"cmd": "sudo python3 lab.py start 6", "text": "Open the case. Its trouble starts again now: give it five minutes."},
          "In **Data Explorer**, filter to the site `Slow internet` and look at the last hour. When does the total jump?",
-         "Group by destination address, then by destination port. What is everyone talking to?",
-         "Count the inside addresses involved. One laptop, or everyone?",
-         "Write one sentence for the service desk: what it is, who, and what to change.",
+         "Use some dimension filters to see if you can figure out where all the traffic is coming from.",
+         "What are some automatically enriched dimensions that can help us in identifying this traffic?",
      ],
-     "look": "One destination taking most of the link, from many inside addresses at the same moment, every half hour.",
-     "stuck": "Stay on the one site and compare a quiet ten minutes with a busy one.",
-     "key": "Group by turns \"how much\" into \"what\".",
+     "look": "One outside source taking most of the link, to many inside addresses at the same moment, every half "
+             "hour, and a name for who it is.",
+     "stuck": "Stay on the one site and compare a quiet ten minutes with a busy one. Look at where the bytes come "
+              "from, not where they go.",
+     "key": "Kentik's own enrichment turns an address into a name: who owns it, and what it is.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Software updates from 192.0.2.80, pulled by nearly every user of the office (10.11.20.0/24) at once, "
-               "filling its 100 Mbps internet link on slow-edge-01 for ten minutes every half hour. Spread or cache "
-               "the updates."},
+     "answer": "Software updates from 13.64.0.221 (Microsoft), pulled by nearly every user of the office "
+               "(10.11.20.0/24) at once, filling its 100 Mbps internet link on slow-edge-01 for ten minutes at :00 and "
+               ":30. Group by Source IP, then add Source ASN, Source Public Cloud Provider and Source Public Cloud "
+               "Service: the built-in enrichment names Microsoft without any setup. Spread or cache the updates."},
     {"id": "case-2", "track": "cases", "engine": 7, "label": "Case 2", "art": "dns-alert",
      "time": 20, "level": "Medium", "course": "case-dns",
      "line": "One laptop, one lookup, one alert. That's all security has.",
@@ -531,8 +535,9 @@ def public(lab: Dict) -> Dict:
         eng = labs.LABS[n]
         out.setdefault("title", eng["title"])
         out["ticket"] = {"from": labs.CUSTOMER, "lines": eng["ticket"]}
-        out["hints"] = 0 if lab.get("tour") else len(eng["hints"])
-        if not (lab.get("tour") or lab.get("guided")):     # a guided lab's steps say what to do
+        solo = lab.get("tour") or lab.get("portal_only")     # no side column
+        out["hints"] = 0 if solo else len(eng["hints"])
+        if not (solo or lab.get("guided")):     # a guided lab's steps say what to do
             out["asks"] = sorted(set(labs.QUESTIONS))
     else:
         out["hints"] = 0

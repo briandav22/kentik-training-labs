@@ -49,7 +49,9 @@ class SiteTest(unittest.TestCase):
         docs = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
         for name, s in site.SERVICES.items():
             ip = ipaddress.ip_address(s[1])
-            if s[4] == "internet":
+            if name == "updates":       # a real Microsoft address (Brian, Dec 11, 2026), for Kentik's enrichment
+                self.assertEqual(str(ip), "13.64.0.221")
+            elif s[4] == "internet":
                 self.assertTrue(any(ip in n for n in docs), name)
             else:
                 self.assertTrue(ip.is_private, name)
@@ -328,8 +330,11 @@ class ScenarioTest(unittest.TestCase):
     def test_case_addresses_follow_the_course_rules(self):
         import ipaddress
         docs = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
-        for ip in (sites.UPDATE_SERVER, sites.BAD_HOST, site.COLD_DEST):
+        for ip in (sites.BAD_HOST, site.COLD_DEST):
             self.assertTrue(any(ipaddress.ip_address(ip) in n for n in docs), ip)
+        # The one exception (Brian, Dec 11, 2026): the updates come from a real Microsoft address, so Kentik's
+        # built-in enrichment has something to name.
+        self.assertTrue(ipaddress.ip_address(sites.UPDATE_SERVER) in ipaddress.ip_network("13.64.0.0/11"))
         self.assertIn(sites.TRAIL_LAPTOP, sites.users(sites.BY_ID["dns"]))
         self.assertIn(site.SCANNER, site.hosts("branch_users"))
 

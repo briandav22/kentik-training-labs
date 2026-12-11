@@ -17,7 +17,8 @@ DOCS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "20
 
 
 def outside(ip):
-    return any(ipaddress.ip_address(ip) in n for n in DOCS)
+    # Documentation ranges, and the one real address: the updates come from Microsoft (Brian, Dec 11, 2026).
+    return ip == "13.64.0.221" or any(ipaddress.ip_address(ip) in n for n in DOCS)
 
 
 def run_site(sid, seconds, start_age, seed=11):

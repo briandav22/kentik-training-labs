@@ -269,3 +269,20 @@ main:focus, main:focus-visible { outline: none; }
   .tile:hover, .tile:focus-visible { transform: none; }
   .btn .spin { animation-duration: 2s; }
 }
+
+/* ---------- one column: a tour or a portal-only lab (Brian, Dec 11, 2026) ---------- */
+.lab.solo { max-width: 860px; margin: 0 auto; }
+.lab.solo .lab-head { flex-direction: column; align-items: center; text-align: center; gap: 14px; margin: 4px 0 22px; }
+.lab.solo .lab-head-art { width: 340px; max-width: 100%; }
+.lab.solo .lab-head h1 { font-size: 30px; }
+.lab.solo .lab-goal { font-size: 17px; max-width: 640px; margin-left: auto; margin-right: auto; }
+.lab.solo .chips { justify-content: center; }
+.lab.solo .lab-grid.tour { max-width: none; }
+.lab.solo .card { padding: 20px 24px; }
+.lab.solo .ticket-body { font-size: 17px; line-height: 1.55; }
+.lab.solo .find li { font-size: 16px; }
+.lab.solo .steps { gap: 16px; }
+.lab.solo .step { grid-template-columns: 30px minmax(0, 1fr); gap: 12px; }
+.lab.solo .step-n { width: 30px; height: 30px; font-size: 14px; }
+.lab.solo .step-text { font-size: 17px; line-height: 1.5; padding-top: 2px; }
+.lab.solo .look p, .lab.solo .stuck p { font-size: 16px; line-height: 1.5; }
