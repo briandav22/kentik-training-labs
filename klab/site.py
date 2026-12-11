@@ -52,7 +52,7 @@ PATHS = {
 }
 
 # The cast of the cases that run on the lab network (the overnight scan and the cold case). Outside addresses are
-# from the documentation ranges. The other cases run on the four sites (sites.py), with their own cast.
+# from the documentation ranges. The other cases run on the other sites (sites.py), with their own cast.
 WEB_SERVER = "10.1.60.10"        # web-01
 DB_SERVER = "10.1.60.40"         # db-01
 SCANNER = "10.2.20.44"

@@ -1,6 +1,6 @@
 """The background sender: every second, each made-up device exports the flows it saw.
 
-The labs' three devices send what a lab tells them to (port, address, sampling). The four sites' routers always
+The labs' three devices send what a lab tells them to (port, address, sampling). The five sites' devices always
 send to the agent's flow port, unsampled. Every device also answers SNMP on its own address with counters from the
 traffic it really carried (when the engine runs as root, which port 161 needs), and sends syslog and traps.
 
@@ -15,7 +15,7 @@ import sys
 import time
 from typing import Dict, Optional
 
-from . import events, sflow, site, sites, snmp, snmpsim, state, traffic
+from . import events, panos, sflow, site, sites, snmp, snmpsim, state, traffic
 from .netflow import Exporter
 
 
@@ -48,13 +48,17 @@ class Engine:
             addr = self.devices[device]["ip"]
         ip = addr if st.get("bind", True) else None
         kind = "sflow" if st.get("flow") == "sflow" else "netflow"
+        if self.devices[device]["kind"] == "paloalto":
+            kind = "panos"              # a firewall sends PAN-OS NetFlow, whatever the routers send
         have = self.exporters.get(device)
         if have and have[0] == (ip, kind):
             return have[1]
         if have:
             have[1].close()
         try:
-            if kind == "sflow":
+            if kind == "panos":
+                ex = panos.Exporter(device, ip)
+            elif kind == "sflow":
                 ex = sflow.Exporter(device, ip, addr, sflow.rate(device), rng=self.rng,
                                     own_mac=lambda idx, name=device: snmpsim.mac(name, idx))
             else:

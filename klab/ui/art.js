@@ -61,7 +61,7 @@ window.KlabArt = (() => {
     start: () => win(14, 24, 116, 82)
       + text(24, 54, '$ lab.py up', { a: 'start', mono: true, size: 11, c: 'var(--text-2)' })
       + text(24, 72, '+4 devices', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
-      + text(24, 88, '5 sites', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
+      + text(24, 88, '6 sites', { a: 'start', mono: true, size: 11, c: 'var(--text-3)' })
       + path('M136 64 h26', { s: 'var(--c-purple)', sw: 1.6, dash: '4 4' }) + sq(149, 64)
       + win(168, 18, 118, 94) + path('M180 98 h94', { s: 'var(--border-strong)' })
       + bars(180, 50, 47, 46, [.2, .45, .6, .8])
@@ -126,10 +126,14 @@ window.KlabArt = (() => {
       return path(`M14 ${y} C 90 ${y}, 140 66, 206 66`, { s: 'var(--c-red)', sw: 1.2, op: 0.75 }) + circle(14, y, 2.6, { f: 'var(--c-red)' });
     }).join('') + server(210, 46, 64, 40) + circle(274, 44, 8, { f: 'var(--red-f)', s: 'var(--red-s)' }) + text(274, 44.5, '!', { size: 11, w: 500, c: 'var(--red-h)' }),
 
-    overnight: () => path('M54 22 a22 22 0 1 0 22 30 a17 17 0 1 1 -22 -30 z', { f: 'var(--amber-f)', s: 'var(--amber-s)', sw: 1.3 })
-      + [[110, 24], [146, 40], [190, 18], [232, 34], [270, 20], [96, 50]].map(([x, y]) => circle(x, y, 1.8, { f: 'var(--text-3)' })).join('')
-      + server(110, 78) + server(164, 78) + server(218, 78)
-      + path('M18 116 h264', { s: 'var(--border)' }),
+    // The grid lab: the Sydney member off the grid while London stays on. The symptom, never the cause.
+    grid: () => server(122, 14, 56, 34) + text(150, 60, 'Grid Master', { size: 11, c: 'var(--text-3)' })
+      + path('M66 94 C 90 70, 110 50, 122 40', { s: 'var(--border-strong)', sw: 1.3, dash: '3 5', op: 0.7 })
+      + path('M234 94 C 210 70, 190 50, 178 40', { s: 'var(--c-green)', sw: 1.6 })
+      + box(30, 92, 72, 28, 'gray', 6) + text(66, 106.5, 'Sydney', { size: 11, w: 500, c: 'var(--gray-h)' })
+      + circle(96, 90, 8, { f: 'var(--amber-f)', s: 'var(--amber-s)' }) + text(96, 90.5, '?', { size: 11, w: 500, c: 'var(--amber-t)' })
+      + box(198, 92, 72, 28, 'blue', 6) + text(234, 106.5, 'London', { size: 11, w: 500, c: 'var(--blue-h)' })
+      + circle(264, 90, 7, { f: 'var(--c-green)' }),
 
     'cold-case': () => path('M40 34 h56 l10 10 h110 v66 h-176 z', { f: 'var(--amber-f)', s: 'var(--amber-s)', sw: 1.3 })
       + rect(56, 58, 92, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 }) + rect(56, 72, 70, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 }) + rect(56, 86, 82, 7, { f: 'var(--surface-1)', rx: 2, op: 0.8 })

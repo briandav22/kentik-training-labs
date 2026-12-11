@@ -59,16 +59,16 @@ class SitesTest(unittest.TestCase):
             self.assertNotIn(ipaddress.ip_address(ip), lab_net, ip)
         self.assertFalse(set(site.alias_ips()) & set(sites.alias_ips()))
 
-    def test_seven_devices_in_five_sites(self):
+    def test_eight_devices_in_six_sites(self):
         devs = sites.devices()
         self.assertEqual(list(devs), ["edge-rtr-01", "core-sw-01", "branch-rtr-01", "slow-edge-01", "dns-edge-01",
-                                      "web-edge-01", "branch-edge-01"])
+                                      "web-edge-01", "branch-edge-01", "dc-fw-01"])
         self.assertEqual({d["site"] for d in devs.values()}, set(sites.site_names()))
-        self.assertEqual(len(sites.site_names()), 5)
+        self.assertEqual(len(sites.site_names()), 6)
         for name, d in devs.items():
             self.assertTrue(d["ifs"], name)
             for idx, (ifname, speed, alias) in d["ifs"].items():
-                self.assertTrue(ifname.startswith(("GigabitEthernet", "Ethernet")), (name, ifname))
+                self.assertTrue(ifname.startswith(("GigabitEthernet", "Ethernet", "ethernet1/")), (name, ifname))
                 self.assertGreater(speed, 0)
                 self.assertTrue(alias, (name, idx))
 
@@ -94,7 +94,7 @@ class SitesTest(unittest.TestCase):
         self.assertEqual(sites.next_change(web, {"web": T0}, T0 + 100), T0 + 600)
         self.assertEqual(sites.next_change(web, {"web": T0}, T0 + 700), T0 + 1800)
         starts = sorted(s["offset"] for s in sites.SITES)
-        self.assertEqual(len(set(starts)), 4)                 # no two sites start their trouble at once
+        self.assertEqual(len(set(starts)), len(sites.SITES))  # no two sites start their trouble at once
 
     def test_every_record_uses_its_routers_own_interfaces(self):
         rng = random.Random(3)
@@ -103,6 +103,9 @@ class SitesTest(unittest.TestCase):
                 ifs = sites.devices()[name]["ifs"]
                 for r in recs:
                     self.assertIn(r["in_if"], ifs, name)
+                    if r.get("event") == 3:              # a firewall's denied record has no way out: interface 0
+                        self.assertEqual(r["out_if"], 0, name)
+                        continue
                     self.assertIn(r["out_if"], ifs, name)
                     self.assertNotEqual(r["in_if"], r["out_if"], name)
                     self.assertTrue(r["bytes"] >= r["pkts"] > 0, name)

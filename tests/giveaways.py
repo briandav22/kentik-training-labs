@@ -8,9 +8,9 @@ GIVEAWAYS = {
     6: [sites.UPDATE_SERVER, "update", "storm"],
     7: [blast.C2, blast.S3, blast.HR_HOST, blast.ENG_HOST, blast.FS01, "beacon", "445", "smb", "S3", "scan", "upload", "exfil"],
     8: ["udp", "port 53", "flood", "reflection"],
-    9: [site.SCANNER, "scan"],
     10: [site.COLD_DEST, site.DB_SERVER, "db-01", "port 22", "cold\""],
     11: [snmp.COMMUNITY],
     12: ["MPLS", " LTE", "backup", "failover", "linkDown", "UPDOWN", "GigabitEthernet0/0/0", "Gi0/0/0", "WAN primary",
          "20 Mbps"],
+    13: ["apac-sdwan", "SD-WAN", "deny", "denied", "zone", "ethernet1/4", "security rule", "policy"],
 }

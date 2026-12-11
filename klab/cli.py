@@ -231,12 +231,6 @@ def cmd_start(args) -> int:
         print("Note: the lab network isn't running yet. Start it with: sudo python3 lab.py up")
     if args.lab == 0:
         print("Back to a healthy network: every device sends from its Flow IP to UDP %d." % site.AGENT_PORT)
-    elif args.lab == 9:
-        mins = int((st["scenario"]["start"] - time.time()) / 60)
-        print("Tonight's event is armed: it starts in about %s and runs for %d minutes.\n"
-              "Leave the lab network running. The ticket arrives in the morning."
-              % ("%d hours" % round(mins / 60.0) if mins >= 90 else "%d minute%s" % (max(1, mins), "" if mins <= 1 else "s"),
-                 traffic.SCENARIO_MINUTES["scan"]))
     else:
         _ticket(args.lab)
     return 0
@@ -591,7 +585,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s = sub.add_parser("start", help="open a lab (sudo)")
     s.add_argument("lab", type=int)
     s.add_argument("--in", dest="after", type=float, metavar="MINUTES",
-                   help="lab 9 only: start the overnight event this many minutes from now (default 360)")
+                   help="unused since the overnight lab came out (Dec 11, 2026)")
     s.set_defaults(fn=cmd_start)
     s = sub.add_parser("snmp", help="test SNMP on this host: snmp test <community>")
     s.add_argument("action", nargs="?")

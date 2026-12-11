@@ -8,7 +8,7 @@ from typing import List, Tuple
 from . import site, sites
 
 FW_COMMENT = "klab"
-LAB_NET = "10.0.0.0/14"     # the labs' three devices (10.1 and 10.2). The four sites' routers (10.11 to 10.14) keep
+LAB_NET = "10.0.0.0/14"     # the labs' three devices (10.1 and 10.2). The sites' devices (10.11 to 10.15) keep
                             # sending while a lab's firewall rule is in, so their stories have no gap.
 
 

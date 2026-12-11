@@ -481,12 +481,7 @@
         : 'Nothing to run on your host for this one: it all happens in your portal. Follow the steps.'));
       return card;
     }
-    if (l.arm) {
-      card.append(cmdRow('Arm it for tonight, and leave the lab network running', 'sudo python3 lab.py start 9'),
-        cmdRow('Or a dry run that starts in 5 minutes', 'sudo python3 lab.py start 9 --in 5'));
-    } else {
-      card.append(cmdRow(l.engine === 0 ? 'Put the network back to healthy' : 'Open this lab', 'sudo python3 lab.py start ' + l.engine));
-    }
+    card.append(cmdRow(l.engine === 0 ? 'Put the network back to healthy' : 'Open this lab', 'sudo python3 lab.py start ' + l.engine));
     if (l.engine > 0) {
       card.append(cmdRow('Check your work', 'sudo python3 lab.py check'), cmdRow('Back to healthy', 'sudo python3 lab.py start 0'));
     }

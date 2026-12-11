@@ -99,7 +99,7 @@ LABS = [     # type: List[Dict]
      "key": "Discovery finds a device by asking it over SNMP. Flow needs one more thing: the address its flow comes "
             "from.",
      "needs": ["agent"], "adds": ["manual"],
-     "answer": "lab.py up --no-portal starts all seven devices without touching the portal. The three to discover are "
+     "answer": "lab.py up --no-portal starts all eight devices without touching the portal. The three to discover are "
                "the lab network: edge-rtr-01 (10.1.0.1), core-sw-01 (10.1.0.2) and branch-rtr-01 (10.2.0.1). Each "
                "answers SNMP v2c with community public on its own address, and sends flow from that same address, "
                "so the flow IP is the address it was found at. Keeping the names matters: the next step, lab.py up, "
@@ -112,7 +112,7 @@ LABS = [     # type: List[Dict]
                "take the device's sysName."},
     {"id": "start", "track": "setup", "engine": None, "label": "Setup", "title": "Onboard the rest of the labs",
      "art": "start", "time": 10, "level": "Start here", "course": "get-connected",
-     "line": "Five sites and the four other sites' routers, added to your portal by one command.",
+     "line": "Six sites and the five other sites' devices, added to your portal by one command.",
      "goal": "Save your portal's details on your host, and let the labs add the rest of the customer to your portal.",
      "find": ["Which sites and devices did it add?", "Is every device sending?",
               "How long does a new portal take to show traffic?"],
@@ -130,20 +130,20 @@ LABS = [     # type: List[Dict]
          {"cmd": "python3 lab.py portal set", "text": "Paste them in as it asks: your email, your API token, the "
           "region (`us`), your Agent ID, and `klab` for the SNMP credential. Every new terminal gets them as "
           "environment variables."},
-         {"cmd": "sudo python3 lab.py up", "text": "Add the rest: five sites and four routers. Your three devices "
+         {"cmd": "sudo python3 lab.py up", "text": "Add the rest: six sites, four routers and a firewall. Your three devices "
           "stay as you made them."},
          "In your portal, put your three devices in the site **Lab network**.",
          {"cmd": "python3 lab.py status", "text": "See the sites and their devices. Leave it running: a new portal "
           "takes 15 to 20 minutes to show traffic."},
      ],
-     "look": "lab.py up ends with \"Checked: all 7 devices and 5 sites are in your portal\", your three devices are "
+     "look": "lab.py up ends with \"Checked: all 8 devices and 6 sites are in your portal\", your three devices are "
              "in Lab network, and status lists every device sending.",
      "stuck": "Kentik didn't take your details? Check them with python3 lab.py portal. Anything else: keep the message "
               "on screen and ask your instructor. Running up again is safe.",
      "key": "Three devices by hand, the rest by one command: the API does what you just did, for as many devices as "
             "a customer has.",
      "needs": ["agent", "manual"], "adds": ["devices"],
-     "answer": "lab.py up adds five sites and the four sites' routers through the Kentik API, only what's missing: the "
+     "answer": "lab.py up adds six sites and the other five sites' devices through the Kentik API, only what's missing: the "
                "three devices added by hand are there already (found by name, or by flow IP), so it leaves them "
                "alone, and the student puts them in Lab network. With an agent ID and an SNMP credential's name it "
                "also sets up NMS for the devices it adds. They go on the portal's Free Flowpak Plan: other plans can "
@@ -164,26 +164,26 @@ LABS = [     # type: List[Dict]
      "line": "Your portal has data now. A tour with your instructor: your devices, then Data Explorer.",
      "goal": "With your instructor, check your devices are in and sending, then see your traffic by site, by "
              "application and by device.",
-     "find": ["Are all seven of your devices in your portal?", "Which of them are sending traffic?",
+     "find": ["Are all eight of your devices in your portal?", "Which of them are sending traffic?",
               "What does your traffic look like by site, by application and by device?"],
      "steps": [
          "Follow along with your instructor: you go through this one together, on the big screen.",
-         "In your portal, open the list of devices. Are all seven there? Which ones are sending traffic?",
+         "In your portal, open the list of devices. Are all eight there? Which ones are sending traffic?",
          "In **Data Explorer**, show the last hour grouped by site. How is the traffic split between sites?",
          "Now group by application. What is the network carrying?",
          "Now group by device. Which devices carry the most?",
      ],
-     "look": "Your seven devices, each sending, and the last hour by site, by application and by device.",
+     "look": "Your eight devices, each sending, and the last hour by site, by application and by device.",
      "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. Lost? Follow your instructor's screen.",
      "key": "One set of flow, three questions: group by site, by application or by device. The site isn't in the "
             "flow record: Kentik adds it from the device.",
      "needs": ["agent", "devices"], "adds": [],
      "answer": "Nothing is wrong: this is an instructor-led tour (Brian, Dec 7, 2026). Drive it on the big screen "
-               "and let the room follow. 1. The devices list: all seven, three added by hand and the rest by "
+               "and let the room follow. 1. The devices list: all eight, three added by hand and the rest by "
                "lab.py up. Lab network (edge-rtr-01 10.1.0.1, core-sw-01 10.1.0.2, branch-rtr-01 10.2.0.1), Slow "
                "internet (slow-edge-01 10.11.0.1), DNS alert (dns-edge-01 10.12.0.1), Website down (web-edge-01 "
-               "10.13.0.1) and Branch outage (branch-edge-01 10.14.0.1). Show which are sending flow. 2. Data "
-               "Explorer, last hour, group by site: five sites, each from its devices. 3. Group by application: "
+               "10.13.0.1), Branch outage (branch-edge-01 10.14.0.1) and Grid offline (dc-fw-01 10.15.0.1, a Palo Alto firewall). Show which are sending flow. 2. Data "
+               "Explorer, last hour, group by site: six sites, each from its devices. 3. Group by application: "
                "web, DNS and the rest. 4. Group by device: the three Lab network devices see much of the same "
                "traffic, which comes back on day 1. Point out the time range, the units and the table under the "
                "chart as you go. Each site's trouble runs ten minutes in every thirty: don't explain it yet, those "
@@ -194,8 +194,8 @@ LABS = [     # type: List[Dict]
     {"id": "enrich", "track": "flow", "engine": None, "label": "Enrichment", "title": "Let's do some enrichment",
      "art": "enrich", "time": 20, "level": "Easy", "course": "enrich-why",
      "line": "Name your servers and your apps, then watch the names appear on your traffic.",
-     "goal": "Build a custom dimension, Network Assets, and two custom applications, CRM and Orders App, then see "
-             "them in Data Explorer.",
+     "goal": "Build a custom dimension, Network Assets, and three custom applications, CRM, Orders App and Infoblox "
+             "Grid, then see them in Data Explorer.",
      "find": ["Which of your servers are DNS servers, databases and app servers?", "What hides inside https?",
               "What does a name add that an address doesn't?"],
      "steps": [
@@ -207,11 +207,13 @@ LABS = [     # type: List[Dict]
          {"portal": True, "cmd": "198.51.100.40", "text": "In **Settings**, open **Custom Applications** and add **CRM**: TCP port "
           "443 to this address."},
          {"portal": True, "cmd": "10.1.60.25", "text": "Add **Orders App**: TCP port 8443 to this one."},
+         {"portal": True, "cmd": "10.20.1.5,10.70.1.10,10.80.1.10", "text": "Add **Infoblox Grid**: UDP ports 1194 "
+          "and 2114 to or from these, the Grid Master and its two members."},
          "Give it five minutes: only new flow gets the names. Then in **Data Explorer**, group the last 15 minutes "
          "by **Network Assets**, then by **Application**.",
      ],
-     "look": "Traffic grouped by DNS Servers, Databases and App Servers, and CRM and Orders App in the application "
-             "list, where lab 1 showed only https and a port number.",
+     "look": "Traffic grouped by DNS Servers, Databases and App Servers, and CRM, Orders App and Infoblox Grid in "
+             "the application list, where lab 1 showed only https and port numbers.",
      "stuck": "No names yet? They only go on flow that arrives after you save, so wait a few minutes and set the "
               "time range to the last 15 minutes. Still nothing? Check each address against the step.",
      "key": "The router sends addresses and ports. You add the names, once, and every new flow carries them.",
@@ -219,7 +221,9 @@ LABS = [     # type: List[Dict]
      "answer": "Network Assets: DNS Servers = ns1 10.1.60.53 and ns2 10.1.60.54 (the Lab network's own, which users "
                "query on UDP 53); Databases = db-01 10.1.60.40 (Lab network) and payments-db 10.32.8.40 (DNS alert "
                "site); App Servers = app-01 10.1.60.25. Custom applications: CRM = TCP 443 to 198.51.100.40 "
-               "(every site's CRM); Orders App = TCP 8443 to app-01, which showed as a bare port before. The "
+               "(every site's CRM); Orders App = TCP 8443 to app-01, which showed as a bare port before; Infoblox Grid = "
+               "UDP 1194 and 2114 to or from the Grid Master 10.20.1.5 and the members 10.70.1.10 and 10.80.1.10 "
+               "(the Grid offline site, used again in the grid lab). The "
                "Databases label pays off in Case 2: the laptop tries payments-db at 10.32.8.40. Names apply to new flow "
                "only, so leave five minutes before Data Explorer. Kentik SE team: confirm the custom dimension "
                "name rule (Kentik may want a c_ prefix), that a populator can match source or destination, that a "
@@ -280,6 +284,42 @@ LABS = [     # type: List[Dict]
                "each conversation is seen by two of them. Run it as a race in pairs."},
 
     # ---------------------------------------------------------------- cases
+    # Brian, Dec 11, 2026: his grid lab from presentation-hub, after the lesson on what vendors put in flow records
+    # (vendor-fields). One Palo Alto firewall, onboarded by lab.py up as one, and solved with Firewall Event.
+    {"id": "grid", "track": "explore", "engine": 13, "label": "Grid lab", "art": "grid",
+     "time": 20, "level": "Medium", "course": "vendor-fields",
+     "line": "The Sydney grid member keeps dropping off the grid. The office says the network is fine.",
+     "goal": "Find where the grid's traffic stops, and use what only a firewall's record carries to say why.",
+     "find": ["Where does the Sydney member's traffic stop?", "What does the firewall say it did with it?",
+              "Why are Sydney's office users fine, and what should change?"],
+     # All in the portal, like cases 1 and 2: the trouble comes back by itself at :25 and :55.
+     "portal_only": True,
+     "steps": [
+         "In your portal's **Devices**, find `dc-fw-01` in the site `Grid offline`. What type of device is it?",
+         "In **Data Explorer**, filter to the Sydney grid member, `10.70.1.10`, and the Grid Master, `10.20.1.5`, "
+         "and look at the last hour. When does it go quiet, and on which ports does it try?",
+         "Add the dimensions only a Palo Alto record carries: **Firewall Event** and **Application ID**. Group by "
+         "them with **Destination Port** and **Input Interface**.",
+         "Now do the same for the Sydney office's users, `10.70.20.0/24`. What is different?",
+         "Write two sentences for the network team: what happens, and what should change.",
+     ],
+     "look": "The member's tries on UDP 1194 and 2114, what the firewall did with each, and which interface they came "
+             "in on, at the same minutes the office's traffic moves to that interface and keeps working.",
+     "stuck": "No firewall dimensions? The device must be a Palo Alto Networks Firewall in Kentik. Not there at all? "
+              "Run `sudo python3 lab.py up` again: it adds what's missing.",
+     "key": "Some vendors put more than addresses and ports in a flow record. Kentik reads it, so the firewall says "
+            "why.",
+     "needs": ["agent", "devices"], "adds": [],
+     "answer": "Every half hour (:25 and :55) Sydney moves to the new SD-WAN circuit: dc-fw-01 sees it on ethernet1/4 "
+               "(zone apac-sdwan) instead of ethernet1/3 (apac-wan). For a minute nothing comes from Sydney and the "
+               "tunnel is deleted (Firewall Event 2). Then the office's users come back on ethernet1/4 and are fine, "
+               "but every try from the grid member 10.70.1.10 to the Grid Master 10.20.1.5 on UDP 1194 (the VPN "
+               "tunnel, every 10 s) and 2114 (key exchange, every 30 s) is denied (Firewall Event 3, App-ID "
+               "not-applicable, output interface 0). The office rule has the new zone; the grid rule only has "
+               "apac-wan. Fix: add apac-sdwan to the grid rule. After ten minutes Sydney goes back to MPLS: a key "
+               "exchange, a new tunnel (created) and a burst of catch-up replication. London (10.80.1.10, "
+               "ethernet1/2) never drops. Kentik SE team: confirm the dimension names Firewall Event and "
+               "Application ID in a student portal, and that a device of type Palo Alto Networks Firewall fills them."},
     {"id": "case-1", "track": "cases", "engine": 6, "label": "Case 1", "art": "crawling",
      "time": 20, "level": "Medium", "course": "case-crawling",
      "line": "Phones are ringing at one office. The ISP says it isn't them.",
@@ -384,27 +424,6 @@ LABS = [     # type: List[Dict]
                "link down and the backup near 97%. Fix: ask the provider about the main link, and a bigger backup or "
                "QoS so the important apps fit. NMS needs the agent ID and SNMP credential at setup. Kentik SE team: "
                "confirm syslog and traps show for these devices in a student portal."},
-    {"id": "overnight", "track": "cases", "engine": 9, "label": "Overnight", "art": "overnight",
-     "time": 10, "level": "Easy", "course": "overnight", "arm": True,
-     "line": "Arm it in the evening. In the morning, a ticket about the night.",
-     "goal": "Say who touched the servers, what they did and when.",
-     "find": ["Which address was behind it, and where is it?", "What exactly did it do?", "When did it start and stop?"],
-     "steps": [
-         {"cmd": "sudo python3 lab.py start 9", "text": "In the evening: arm tonight's event, and leave the lab network "
-          "running."},
-         "In the morning, in **Data Explorer**, set the time range to cover last night.",
-         "Filter to destination `10.1.60.0/24`. Group by source address and count the destination ports each one used.",
-         "One source stands out from all the others. Which, and where does that address live?",
-         "Look at its flows: how many packets each? What does that tell you?",
-         "Find the first and last minute it was active.",
-     ],
-     "look": "One address doing something to the HQ servers that nothing else does, for under an hour.",
-     "stuck": "Group by destination port for the whole server subnet. A healthy server uses a handful of ports.",
-     "key": "Flow is a record of last night as well as right now.",
-     "needs": ["agent", "devices"], "adds": [],
-     "answer": "10.2.20.44, a branch address, tried hundreds of ports on the HQ servers (10.1.60.0/24) with single-packet "
-               "connection attempts for about forty minutes, about six hours after the lab was armed. Start in five "
-               "minutes runs it now, for a dry run."},
     {"id": "cold-case", "track": "cases", "engine": 10, "label": "Cold case", "title": "The cold case", "art": "cold-case",
      "time": 30, "level": "Hard", "course": "cold-case",
      "line": "Two days of your own data. Show the CIO something they didn't know.",
@@ -519,7 +538,7 @@ LABS = [     # type: List[Dict]
 ADDS = {
     "agent": "your Universal Agent",
     "manual": "edge-rtr-01, core-sw-01 and branch-rtr-01, the three devices you added by hand",
-    "devices": "the labs' other four devices and their five sites",
+    "devices": "the labs' other five devices and their six sites",
     "alert-policy": "the alert policy you built",
     "nms-device": "this host as a device in NMS",
     "tests": "the ping and DNS tests to example.com",

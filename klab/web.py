@@ -111,8 +111,6 @@ def terminal(cmd: str) -> Dict:
 
 def start_cmd(lab: Dict, when: Optional[str] = None) -> str:
     n = lab["engine"]
-    if n == 9 and when == "soon":
-        return "sudo python3 lab.py start 9 --in 5"
     return "sudo python3 lab.py start %d" % n
 
 

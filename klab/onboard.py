@@ -7,7 +7,7 @@ as it is, so running it again is safe, and nothing is ever removed. `--update` s
 the labs add them (and adds NMS to them), which undoes any lab fix made to them in the portal.
 
 `python3 lab.py portal reset` (reset() below; Brian, Dec 6, 2026: "remove everything from my portal and start
-fresh") removes the labs' seven devices and five sites, found by name, after asking. Nothing else: the Universal
+fresh") removes the labs' eight devices and six sites, found by name, after asking. Nothing else: the Universal
 Agent stays, as the labs need it, and so does anything the labs didn't add. Delete calls from Kentik's public API
 schema (github.com/kentik/api-schema-public, read Dec 6, 2026): DELETE /device/v202504beta2/device/{id} and
 DELETE /site/v202509/sites/{id}. Not yet run against a real portal.
@@ -18,7 +18,7 @@ failure is retried alone to get Kentik's reason, and the device list is read bac
 with backoff.
 
 Sites: "Lab network" for the labs' own three devices, then one per use case (sites.SITES).
-Devices: all seven, each in its site, sending flow from its loopback address, sample rate 1 (the labs send every
+Devices: all eight, each in its site, sending flow from its loopback address, sample rate 1 (the labs send every
 flow), on the portal's Free Flowpak Plan. With a Universal Agent ID and the name of an SNMP credential in the portal (SNMP v2c, community public),
 each device also gets NMS polling of that same address, through that agent.
 
@@ -44,7 +44,7 @@ GRPC = {"us": "https://grpc.api.kentik.com", "eu": "https://grpc.api.kentik.eu"}
 DEVICE_PATH = "/device/v202504beta2/device"
 SITE_PATH = "/site/v202509/sites"
 DATA_CENTER, BRANCH = "SITE_TYPE_DATA_CENTER", "SITE_TYPE_BRANCH"
-SITE_TYPE = {"slow": BRANCH, "dns": BRANCH, "web": DATA_CENTER, "branch": BRANCH}   # the lab network: data center
+SITE_TYPE = {"slow": BRANCH, "dns": BRANCH, "web": DATA_CENTER, "branch": BRANCH, "grid": DATA_CENTER}   # the lab network: data center
 PAUSE = 0.5                 # seconds between calls, well inside the API's rate limits
 LOTS = 1000000              # a plan that doesn't say how many devices it takes
 FLOW_PLAN = "Free Flowpak Plan"     # where flow devices go (Brian, Dec 6, 2026); other plans can refuse them
@@ -185,15 +185,16 @@ def new_site(s_id: Optional[str], name: str) -> Dict:
 
 
 def build_devices(cfg: Dict[str, str], plan_id, site_ids: Dict[str, object], flow: str = "netflow") -> List[Dict]:
-    """The seven devices, as the Device API takes them, without ids. With sFlow, each device's sample rate is the
+    """The eight devices, as the Device API takes them, without ids. With sFlow, each device's sample rate is the
     one it samples at, which every sample carries too; with NetFlow the devices don't sample, so it's 1."""
     out = []
     for name, d in sites.devices().items():
         dev = {"deviceName": name,
-               "deviceSubtype": "router",
+               # A Palo Alto firewall goes in as one, so Kentik reads its Firewall Event, App-ID and User-ID.
+               "deviceSubtype": "paloalto" if d["kind"] == "paloalto" else "router",
                "deviceDescription": "Kentik training labs: %s" % d["site"],
                "sendingIps": [d["ip"]],
-               "deviceSampleRate": sflow.rate(name) if flow == "sflow" else 1,
+               "deviceSampleRate": sflow.rate(name) if flow == "sflow" and d["kind"] != "paloalto" else 1,
                "deviceBgpType": "none",
                "deviceBgpFlowspec": False,
                "minimizeSnmp": False,          # required for routers on create
@@ -260,7 +261,7 @@ def dry_run(cfg: Dict[str, str], say: Callable = print, flow: str = "netflow") -
 
 def onboard(cfg: Dict[str, str], update: bool = False, say: Callable = print,
             client: Optional[Client] = None, flow: str = "netflow", switched: bool = False) -> bool:
-    """Add what's missing, then check. Returns True when all five sites and seven devices are in the portal.
+    """Add what's missing, then check. Returns True when all six sites and eight devices are in the portal.
     flow: what the devices send, which sets their sample rate; switched: it just changed (lab.py up --flow)."""
     if not (cfg.get("email") and cfg.get("token")):
         say("No portal details on this host yet. Add yours:  python3 lab.py portal set")

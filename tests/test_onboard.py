@@ -145,10 +145,10 @@ class OnboardTest(unittest.TestCase):
                              client=onboard.Client(cfg, sleep=lambda s: None), **kw)
         return ok, "\n".join(said)
 
-    def test_adds_five_sites_and_seven_devices_then_checks(self):
+    def test_adds_six_sites_and_eight_devices_then_checks(self):
         ok, text = self.run_it()
         self.assertTrue(ok, text)
-        self.assertIn("Checked: all 7 devices and 5 sites are in your portal.", text)
+        self.assertIn("Checked: all 8 devices and 6 sites are in your portal.", text)
         types = {s["title"]: s["type"] for s in self.fake.sites}
         self.assertEqual(set(types), set(sites.site_names()))
         self.assertEqual(types["Branch outage"], onboard.BRANCH)
@@ -172,7 +172,7 @@ class OnboardTest(unittest.TestCase):
         self.assertTrue(ok, text)
         self.assertFalse([c for c in self.fake.calls[before:] if c[0] != "GET" and "plans" not in c[1]])
         self.assertIn("already there", text)
-        self.assertEqual(len(self.fake.devices), 7)
+        self.assertEqual(len(self.fake.devices), 8)
 
     def test_with_an_agent_and_a_credential_each_device_gets_nms(self):
         ok, text = self.run_it(dict(CFG, agent="12345", credential="klab"))
@@ -190,7 +190,7 @@ class OnboardTest(unittest.TestCase):
         self.assertIn("underscores", text)
         ok, text = self.run_it()                     # and the next run finds them under those names
         self.assertTrue(ok, text)
-        self.assertEqual(len(self.fake.devices), 7)
+        self.assertEqual(len(self.fake.devices), 8)
 
     def test_a_portal_that_refuses_the_branch_type_gets_data_centers(self):
         self.fake.branch = False
@@ -220,7 +220,7 @@ class OnboardTest(unittest.TestCase):
         self.assertIn("Plan:    id 13, from KENTIK_PLAN_ID", text)
         self.assertIn("couldn't add edge-rtr-01", text)
         self.assertIn("DNS Analytics plans can only be used with DNS Server devices", text)
-        self.assertEqual(len(self.fake.sites), 5)
+        self.assertEqual(len(self.fake.sites), 6)
         self.assertEqual(self.fake.devices, [])
 
     def test_without_a_free_flowpak_plan_it_adds_nothing_and_lists_the_plans(self):
@@ -247,7 +247,7 @@ class OnboardTest(unittest.TestCase):
         ok, text = self.run_it(flow="sflow", switched=True)
         self.assertTrue(ok, text)
         self.assertEqual({d["deviceName"]: d["deviceSampleRate"] for d in self.fake.devices},
-                         {n: sflow.rate(n) for n in sites.devices()})
+                         {n: 1 if d["kind"] == "paloalto" else sflow.rate(n) for n, d in sites.devices().items()})
         self.assertNotIn("Sample rate:", text)                 # just added, so already right
 
     def test_switching_says_how_to_set_the_rate_again(self):
@@ -260,7 +260,7 @@ class OnboardTest(unittest.TestCase):
         self.assertNotIn("Sample rate:", text)
         puts = [c for c in self.fake.calls if c[0] == "PUT"]
         self.assertEqual({d["deviceName"]: d["deviceSampleRate"] for d in puts[-1][2]["devices"]},
-                         {n: sflow.rate(n) for n in sites.devices()})
+                         {n: 1 if d["kind"] == "paloalto" else sflow.rate(n) for n, d in sites.devices().items()})
         ok, text = self.run_it(flow="sflow")                     # no switch, no note
         self.assertNotIn("Sample rate:", text)
 
@@ -279,22 +279,22 @@ class OnboardTest(unittest.TestCase):
         self.assertEqual([d["deviceName"] for d in self.fake.devices], ["core-router-hq"])
         self.assertEqual([x["title"] for x in self.fake.sites], ["HQ"])
         self.assertIn("Kept:    your Universal Agent", text)
-        self.assertIn("Removed 7 devices and 5 sites.", text)
+        self.assertIn("Removed 8 devices and 6 sites.", text)
         self.assertNotIn(TOKEN, text)
         deletes = [c[1] for c in self.fake.calls if c[0] == "DELETE"]
-        self.assertEqual(len(deletes), 12)
-        self.assertTrue(all(onboard.DEVICE_PATH in x for x in deletes[:7]))          # the devices first
-        self.assertTrue(all(onboard.SITE_PATH in x for x in deletes[7:]))
+        self.assertEqual(len(deletes), 14)
+        self.assertTrue(all(onboard.DEVICE_PATH in x for x in deletes[:8]))          # the devices first
+        self.assertTrue(all(onboard.SITE_PATH in x for x in deletes[8:]))
         ok, text = self.run_it()                                                      # and up adds them again
         self.assertTrue(ok, text)
-        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (8, 6))
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (9, 7))
 
     def test_reset_asks_first(self):
         self.run_it()
         ok, text = self.reset_it(answer="no")
         self.assertFalse(ok)
         self.assertIn("Nothing removed.", text)
-        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (7, 5))
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (8, 6))
         self.assertFalse([c for c in self.fake.calls if c[0] == "DELETE"])
 
     def test_a_dry_run_only_lists(self):
@@ -304,7 +304,7 @@ class OnboardTest(unittest.TestCase):
         self.assertIn("dry run", text)
         for name in list(sites.devices()) + sites.site_names():
             self.assertIn(name, text)
-        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (7, 5))
+        self.assertEqual((len(self.fake.devices), len(self.fake.sites)), (8, 6))
 
     def test_reset_with_nothing_there_says_so(self):
         ok, text = self.reset_it()

@@ -87,9 +87,9 @@ LABS = {
                    "our devices in and sending, and what does our traffic look like by site, by application and by device?"],
         "fault": _healthy,
         "answers": {"devices": "Whatever your script added. Our three are in the site called Lab network; the other "
-                               "four sites have one router each."},
+                               "five sites have one device each."},
         "check": _check_1,
-        "hints": ["Start with the list of devices in your portal: are all seven there, and which are sending? "
+        "hints": ["Start with the list of devices in your portal: are all eight there, and which are sending? "
                   "lab.py status lists them too.",
                   "In Data Explorer, show the last hour grouped by site, then by application, then by device.",
                   "The site isn't in the flow record; Kentik adds it from the device. Filter on one site, and "
@@ -173,14 +173,6 @@ LABS.update({
         "hints": ["Look at what arrives from the internet, not what leaves. What is the top destination?",
                   "Filter to that destination. Group by protocol, then by source port. Count the sources.",
                   "Describe it in one sentence: what kind of packet, from how many places, at which address."]},
-    9: {"title": "What happened overnight?",
-        "ticket": ["Our server team says a few of the HQ servers logged a burst of refused connections during the night.",
-                   "Nobody was in the office. Can you tell us what touched those servers, from where, and when?"],
-        "fault": _case("scan"), "answers": {"changes": "Nothing was scheduled overnight."},
-        "check": _check_case,
-        "hints": ["Set the time range to cover the night, and filter to the servers as the destination.",
-                  "Group by source address. For each source, how many different destination ports did it use?",
-                  "Look at the size of that source's flows. One packet each means it was asking, not talking."]},
     10: {"title": "The cold case",
          "ticket": ["You've had our network in Kentik for two days. Before we sign anything, show me something",
                     "we didn't know. Is there anything leaving this network that shouldn't be?"],
@@ -209,9 +201,25 @@ LABS.update({
                    "Group the branch's traffic by interface. Then look at its router in NMS, and at its syslog and "
                    "traps, at the same times.",
                    "Find which link stops, where the traffic goes meanwhile, and how big that other link is."]},
+    # Brian, Dec 11, 2026: his grid lab, after the lesson on what vendors put in flow records (vendor-fields).
+    13: {"title": "The grid member keeps dropping",
+         "ticket": ["Our Sydney Infoblox grid member keeps going offline in Grid Manager for about ten minutes at a "
+                    "time, then catches up with a rush of replication.",
+                    "The office in Sydney says the network is fine. London's member never drops. Is it the network?"],
+         "fault": _site_now("grid"),
+         "answers": {"changes": "The network team did some WAN work for Sydney this week. They say it went fine.",
+                     "firewall": "Everything between the offices and the data center goes through our Palo Alto, "
+                                 "dc-fw-01. It sends flow to Kentik."},
+         "check": _check_case,
+         "hints": ["Start from the member: filter to 10.70.1.10 and the Grid Master, 10.20.1.5. When does it go "
+                   "quiet, and on which ports does it try to talk?",
+                   "The flow comes from a firewall. Add the dimensions only a Palo Alto record carries, and compare "
+                   "a quiet ten minutes with a normal one.",
+                   "Group by Firewall Event, destination port and input interface. Then do the same for the "
+                   "Sydney office's users. What is different?"]},
 })
 
-SCENARIO_LABS = {n for n, lab in LABS.items() if n in (6, 7, 8, 9, 10, 12)}
+SCENARIO_LABS = {n for n, lab in LABS.items() if n in (6, 7, 8, 10, 12, 13)}
 
 
 def answer(lab: int, topic: str, flow: str = "netflow") -> str:

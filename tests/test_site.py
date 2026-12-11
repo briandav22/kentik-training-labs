@@ -455,8 +455,7 @@ class ClassCopyTest(unittest.TestCase):
     def test_every_button_gives_the_command_for_your_own_host(self):
         before = state.load()
         want = [("/api/launch", {"id": "lab-2"}, "sudo python3 lab.py start 2"),
-                ("/api/launch", {"id": "overnight"}, "sudo python3 lab.py start 9"),
-                ("/api/launch", {"id": "overnight", "when": "soon"}, "sudo python3 lab.py start 9 --in 5"),
+                ("/api/launch", {"id": "grid"}, "sudo python3 lab.py start 13"),
                 ("/api/check", {}, "sudo python3 lab.py check"),
                 ("/api/healthy", {}, "sudo python3 lab.py start 0"),
                 ("/api/stop", {}, "sudo python3 lab.py down"),

@@ -152,11 +152,14 @@ class EngineTest(unittest.TestCase):
         return eng
 
     def drain(self):
-        """(sFlow datagrams, NetFlow packets) that arrived."""
+        """(sFlow datagrams, NetFlow packets) that arrived. The Palo Alto firewall's PAN-OS NetFlow is left out: a
+        firewall exports NetFlow whatever the routers and switches send, and test_panos covers it."""
         sf, nf = [], []
         try:
             while True:
                 pkt = self.rx.recvfrom(65535)[0]
+                if not sflow.is_sflow(pkt) and pan(pkt):
+                    continue
                 (sf if sflow.is_sflow(pkt) else nf).append(pkt)
         except socket.timeout:
             return [sflow.decode(p) for p in sf], nf
@@ -174,7 +177,7 @@ class EngineTest(unittest.TestCase):
                         flows.setdefault(d["agent"], set()).add(s["rate"])
                     else:
                         counters[d["agent"]] = counters.get(d["agent"], 0) + 1
-        ips = {d["ip"]: name for name, d in sites.devices().items()}
+        ips = {d["ip"]: name for name, d in sites.devices().items() if d["kind"] != "paloalto"}
         self.assertEqual(set(flows), set(ips))                   # the agent address is the device's own
         for ip, rates in flows.items():
             self.assertEqual(rates, {sflow.rate(ips[ip])}, ips[ip])
@@ -219,7 +222,7 @@ class EngineTest(unittest.TestCase):
         dgrams, nf = self.drain()
         self.assertEqual(dgrams, [])
         self.assertTrue(nf)
-        old = [ex for _, ex in eng.exporters.values()]
+        old = [ex for (_, kind), ex in eng.exporters.values() if kind != "panos"]    # the firewall's stays
         self.st["flow"] = "sflow"
         eng.tick(1.0, T0 + 1, self.st)
         dgrams, nf = self.drain()
@@ -232,6 +235,11 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(dgrams, [])
         self.assertTrue(nf)                                  # a new NetFlow exporter sends its template first
         self.assertTrue(netflow.decode(nf[0], {})[0]["count"] > 0)
+
+
+def pan(pkt):
+    """A packet from the Palo Alto firewall: its template packet (eight templates, 740 bytes) or its data (flowset 257)."""
+    return pkt[20:22] == b"\x01\x01" or (len(pkt) == 740 and pkt[24:26] == b"\x01\x00")
 
 
 @contextlib.contextmanager

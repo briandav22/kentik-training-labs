@@ -1,4 +1,4 @@
-"""The four sites: one router each, everyday traffic all day, and each site's problem on a half-hourly cycle.
+"""The five sites: one device each, everyday traffic all day, and each site's problem on a half-hourly cycle.
 
 Brian, Dec 4, 2026: a new portal takes 15 to 20 minutes to fill, so the class sets everything up first and comes
 back to it. `lab.py up` starts the sites with the lab network and adds them to the student's portal. Each site is
@@ -8,12 +8,13 @@ dropping), and it is the one that needs flow, SNMP, syslog and traps together.
 
 A site's name is its symptom, never its cause, like a ticket. Its problem runs for ten minutes in every thirty, on
 the clock (CYCLE, EVENT, and each site's offset: Slow internet at :00 and :30, DNS alert at :10 and :40, Website
-down at :20 and :50, Branch outage at :15 and :45), so whenever the room comes back, the last hour shows a normal
+down at :20 and :50, Branch outage at :15 and :45, Grid offline at :25 and :55), so whenever the room comes back, the last hour shows a normal
 stretch and the problem side by side. Opening the site's lab (lab.py start 6, 7, 8 or 12) starts its problem now.
 
 Each site is one of the course's cases, and its addresses say which: 10.11 is case 1 (Slow internet), 10.12 case 2
 (DNS alert, whose router is 10.12.0.1; its hosts keep the blast radius lab's addresses, 10.42, 10.22 and 10.32),
-10.13 case 3 (Website down), 10.14 case 4 (Branch outage). Addresses are illustrative: RFC 1918 inside,
+10.13 case 3 (Website down), 10.14 case 4 (Branch outage), and 10.15 the Grid offline lab, whose one device is a Palo
+Alto firewall sending PAN-OS NetFlow (grid.py, panos.py; its hosts keep the grid lab's 10.70, 10.80 and 10.20). Addresses are illustrative: RFC 1918 inside,
 documentation ranges outside, except three real ones on purpose: case 1's updates (Microsoft) and case 2's C2 and
 S3, so Kentik's own enrichment has something to name.
 """
@@ -22,7 +23,7 @@ import random
 from collections import OrderedDict
 from typing import Dict, List, Optional, Tuple
 
-from . import blast, site
+from . import blast, grid, site
 from .netflow import rec
 
 CYCLE = 1800          # each site's problem comes back every half hour
@@ -85,6 +86,19 @@ SITES = [   # type: List[Dict]
      "lan": 3, "wan": 1, "backup": 2, "users": ("10.14.20.0/24", 25), "rate": 10.0,
      "services": [s for s in _SAAS if s[0] != "software updates"] + [
          ("ERP app, in the data center", "10.20.60.25", 8443, 6, 25, 20000, 300000, "wan")]},
+    # Brian, Dec 11, 2026: his grid lab (klab/grid.py), one Palo Alto firewall that sends PAN-OS NetFlow, for the
+    # lesson on what vendors add to flow records. Its trouble is solved with Firewall Event.
+    {"id": "grid", "name": "Grid offline", "lab": 13, "device": "dc-fw-01", "ip": "10.15.0.1", "offset": 1500,
+     "kind": "paloalto",
+     "story": "The Sydney grid member keeps dropping off the Infoblox grid.",
+     "answer": "When Sydney moves to the new SD-WAN circuit (ethernet1/4, zone apac-sdwan), dc-fw-01 denies the grid member "
+               "10.70.1.10 on UDP 1194 and 2114 to the Grid Master 10.20.1.5 (Firewall Event: denied). The office's "
+               "rule has the new zone; the grid rule only has apac-wan. Add apac-sdwan to the grid rule.",
+     "ifs": OrderedDict([(1, ("ethernet1/1", 10 * G, "Trust: data center core")),
+                         (2, ("ethernet1/2", 1 * G, "EMEA WAN, zone emea-wan")),
+                         (3, ("ethernet1/3", 1 * G, "APAC MPLS, zone apac-wan")),
+                         (4, ("ethernet1/4", 1 * G, "APAC SD-WAN, zone apac-sdwan"))]),
+     "lan": 1, "wan": 3, "users": ("10.70.20.0/24", 18), "services": []},
 ]
 BY_ID = OrderedDict((s["id"], s) for s in SITES)
 
@@ -130,7 +144,7 @@ def devices() -> "OrderedDict[str, Dict]":
             ifs[idx] = (_long_name(short), _LAB_SPEEDS.get((name, idx), 1 * G), alias)
         out[name] = {"ip": d["ip"], "kind": d["kind"], "site": LAB_SITE, "ifs": ifs}
     for s in SITES:
-        out[s["device"]] = {"ip": s["ip"], "kind": "router", "site": s["name"], "ifs": s["ifs"]}
+        out[s["device"]] = {"ip": s["ip"], "kind": s.get("kind", "router"), "site": s["name"], "ifs": s["ifs"]}
     return out
 
 
@@ -266,7 +280,11 @@ def _branch(s, interval, now, rng, on, a, out):
         _cap(out, idx, s["ifs"][idx][1], interval)
 
 
-_TRAFFIC = {"slow": _slow, "dns": _dns, "web": _web, "branch": _branch}
+def _grid(s, interval, now, rng, on, a, out):
+    out += grid.generate(grid.phase(a, EVENT), interval, now, rng)
+
+
+_TRAFFIC = {"slow": _slow, "dns": _dns, "web": _web, "branch": _branch, "grid": _grid}
 
 
 def generate(interval: float, now: float, rng: random.Random, epochs: Optional[Dict] = None) -> Dict[str, List[Dict]]:

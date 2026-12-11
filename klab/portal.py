@@ -305,9 +305,9 @@ def plan() -> Dict:
 
 def _how(kind: str) -> str:
     return {
-        "devices": "From your host's terminal, python3 lab.py portal reset takes out the seven lab devices "
-                   "(edge-rtr-01, core-sw-01, branch-rtr-01 and the four sites' routers) and the five sites: Lab "
-                   "network, Slow internet, DNS alert, Website down and Branch outage. Their old traffic may stay.",
+        "devices": "From your host's terminal, python3 lab.py portal reset takes out the eight lab devices "
+                   "(edge-rtr-01, core-sw-01, branch-rtr-01 and the five sites' devices) and the six sites: Lab "
+                   "network, Slow internet, DNS alert, Website down, Branch outage and Grid offline. Their old traffic may stay.",
         "manual": "python3 lab.py portal reset takes these out with the rest, found by name.",
         "alert-policy": "In your portal's alerting, delete the policy you built for web-01.",
         "nms-device": "In your portal's NMS, remove the device at 127.0.0.1.",

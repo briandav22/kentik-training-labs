@@ -108,13 +108,16 @@ class EngineTest(unittest.TestCase):
         return eng
 
     def drain(self, ids=None):
+        """Everything received. ids, when given, collects each sender (its socket): the Palo Alto firewall uses
+        source ID 1 as PAN-OS does, so templates are kept per sender, as a collector keeps them per exporter."""
         templates, recs = {}, []
         try:
             while True:
-                hdr, got = netflow.decode(self.rx.recvfrom(65535)[0], templates)
+                pkt, addr = self.rx.recvfrom(65535)
+                hdr, got = netflow.decode(pkt, templates.setdefault(addr, {}))
                 recs += got
                 if ids is not None and got:
-                    ids.add(hdr["source_id"])
+                    ids.add(addr)
         except socket.timeout:
             return recs
 
@@ -128,7 +131,7 @@ class EngineTest(unittest.TestCase):
         self.assertGreater(sent, 20)
         self.assertEqual(len(got), sent)
         self.assertTrue(all(r["bytes"] >= r["pkts"] > 0 for r in got))
-        self.assertEqual(ids, set(range(1, 8)))         # the labs' three and the sites' four, each its own exporter
+        self.assertEqual(len(ids), len(sites.devices()))   # the labs' three and the sites' five, each its own exporter
 
     def test_lab_2_sends_only_edge_rtr_01_somewhere_else(self):
         eng = self.engine(5)
@@ -151,7 +154,7 @@ class EngineTest(unittest.TestCase):
         except socket.timeout:
             pass
         self.assertEqual(moved, {edge})
-        self.assertTrue(ids and edge not in ids)            # the other two still send to the agent's port
+        self.assertEqual(len(ids), 2)                       # the other two still send to the agent's port
 
     def test_the_sites_keep_sending_to_the_agent_whatever_a_lab_does(self):
         eng = self.engine(4, sites_to=self.rx)
@@ -162,7 +165,7 @@ class EngineTest(unittest.TestCase):
             eng.tick(1.0, t0 + i, self.st)
         ids = set()
         got = self.drain(ids)
-        self.assertEqual(ids, set(range(4, 8)))
+        self.assertEqual(len(ids), len(sites.SITES))
         self.assertFalse([r for r in got if r["src"].startswith(("10.1.", "10.2."))])
 
     def test_a_port_change_takes_effect_on_the_next_tick(self):
@@ -239,7 +242,7 @@ class EngineTest(unittest.TestCase):
 class LabsTest(unittest.TestCase):
     def test_each_fault_changes_exactly_what_it_should(self):
         want = {1: set(), 2: {"ports"}, 6: {"sites"}, 7: {"sites"},
-                8: {"sites"}, 9: {"scenario"}, 10: {"scenario"}, 11: {"snmp"}, 12: {"sites"}}
+                8: {"sites"}, 10: {"scenario"}, 11: {"snmp"}, 12: {"sites"}, 13: {"sites"}}
         self.assertEqual(set(labs.LABS), set(want))
         for n, lab in labs.LABS.items():
             st, base = state.baseline(), state.baseline()
