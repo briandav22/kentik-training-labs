@@ -51,18 +51,6 @@ def _fix_port(st: Dict) -> str:
     return "Done. edge-rtr-01 now exports to UDP %d, like the other two." % st["port"]
 
 
-def _wrong_source(st: Dict) -> None:
-    st["source"]["edge-rtr-01"] = "other_ip"
-
-
-def _firewall(st: Dict) -> None:
-    st["firewall"] = True
-
-
-def _sampled(st: Dict) -> None:
-    st["sample"]["core-sw-01"] = 100
-
-
 def _check_1(st: Dict) -> Tuple[bool, List[str]]:
     if not system.listening(st["port"]):
         return False, ["Nothing on this host is listening on UDP %d. Is the Universal Agent installed and running?"
@@ -93,25 +81,6 @@ def _check_2(st: Dict) -> Tuple[bool, List[str]]:
     return False, ["edge-rtr-01 is sending, but nothing on this host is listening where it sends."]
 
 
-def _check_3(st: Dict) -> Tuple[bool, List[str]]:
-    if st["source"]["edge-rtr-01"] == "ip":
-        return True, ["edge-rtr-01 now sends from the address the customer gave you.",
-                      "Give it a few minutes, then look for its traffic in the portal."]
-    return False, ["On this host nothing has changed. If you fixed it in Kentik instead, that can be right too:",
-                   "you're done when edge-rtr-01 shows traffic in the portal."]
-
-
-def _check_4(st: Dict) -> Tuple[bool, List[str]]:
-    if system.firewall_present(st["port"]):
-        return False, ["Flow still isn't reaching the agent."]
-    return True, ["Flow is reaching the agent again.", "Give it a few minutes, then confirm in the portal."]
-
-
-def _check_5(st: Dict) -> Tuple[bool, List[str]]:
-    return False, ["The fix for this one is in Kentik, so this host can't see it.",
-                   "You're done when core-sw-01 and edge-rtr-01 show about the same traffic for HQ users."]
-
-
 LABS = {
     1: {"title": "First look",
         "ticket": ["Our network is in your Kentik portal now. Before we look at any problem, show me around: are all",
@@ -139,39 +108,8 @@ LABS = {
                   "arrow. Where does the Universal Agent listen?",
                   "edge-rtr-01 sends its flow to a port the agent doesn't listen on. sudo python3 lab.py fix has the "
                   "customer point it at the agent's port."]},
-    3: {"title": "One device missing",
-        "ticket": ["Two of our three devices look fine in Kentik now. edge-rtr-01 shows nothing.",
-                   "It's our internet edge, so it's the one we care about most."],
-        "fault": _wrong_source,
-        "answers": {"changes": "We swapped edge-rtr-01's hardware last night and loaded its config again."},
-        "check": _check_3,
-        "hints": ["The other two work, so the agent and the port are fine. What is different about this device?",
-                  "sudo tcpdump -i lo -n udp port %d    Leave out the four sites' routers (10.11 to 10.14) and "
-                  "compare each source address with what the customer told you." % site.AGENT_PORT,
-                  "edge-rtr-01 exports from an interface address, not its Loopback0. Fix it at the customer "
-                  "(lab.py tell source edge-rtr-01 loopback) or change the device's sending IP in Kentik."]},
-    4: {"title": "It was working yesterday",
-        "ticket": ["Everything was fine yesterday. This morning Kentik shows no new flow from any of our three devices.",
-                   "Our network team swears nothing changed on the routers."],
-        "fault": _firewall,
-        "answers": {"changes": "The server team hardened this Linux host last night. They said it was routine.",
-                    "firewall": "Not on the network. But the server team did something on this host."},
-        "check": _check_4,
-        "hints": ["Is flow still arriving at this host? And is the agent still listening? Check both.",
-                  "tcpdump shows the packets, and the agent is listening, yet the agent gets nothing. tcpdump sees "
-                  "a packet before the host's firewall does.",
-                  "sudo iptables -L INPUT -n -v --line-numbers    One rule drops the flow; watch its packet "
-                  "counter climb. Delete that rule with sudo iptables -D INPUT <its number>."]},
-    5: {"title": "The numbers are wrong",
-        "ticket": ["Kentik says core-sw-01 carries far less traffic than edge-rtr-01 for the same HQ users.",
-                   "Our own tools say they carry about the same. Which one is lying?"],
-        "fault": _sampled,
-        "answers": {"sampling": "Oh. core-sw-01 samples 1 packet in 100, it's a busy switch. Did we not say?"},
-        "check": _check_5,
-        "hints": ["Flow is arriving, so this isn't about delivery. How far off are the numbers? Is it a round figure?",
-                  "Ask the customer about sampling: lab.py ask sampling",
-                  "The switch samples but doesn't say so in its flow. Set the device's sample rate in Kentik so "
-                  "Kentik multiplies its numbers back up."]},
+    # Labs 3 to 5 (a wrong sending address, a host firewall, sampling nobody mentioned) came out on Dec 11,
+    # 2026 (Brian): one missing-flow lab is enough for the course. The others keep their numbers.
 }
 
 

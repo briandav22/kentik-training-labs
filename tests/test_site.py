@@ -384,8 +384,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/ask", {"id": "lab-2", "topic": "secrets"})[0], 400)
 
     def test_hints_step_and_stop_at_the_last(self):
-        self.assertEqual(self.req("GET", "/api/hint?id=lab-3&n=1")[1]["text"], labs.LABS[3]["hints"][0])
-        self.assertEqual(self.req("GET", "/api/hint?id=lab-3&n=9")[1]["n"], 3)
+        self.assertEqual(self.req("GET", "/api/hint?id=lab-2&n=1")[1]["text"], labs.LABS[2]["hints"][0])
+        self.assertEqual(self.req("GET", "/api/hint?id=lab-2&n=9")[1]["n"], 3)
         self.assertEqual(self.req("GET", "/api/hint?id=setup")[0], 404)
         self.assertEqual(self.req("GET", "/api/hint?id=alerting")[0], 404)
 
@@ -404,13 +404,13 @@ class ServerTest(unittest.TestCase):
         real = web.is_root
         web.is_root = lambda: False
         try:
-            for path, body in (("/api/launch", {"id": "lab-4"}), ("/api/healthy", {}), ("/api/stop", {}),
+            for path, body in (("/api/launch", {"id": "lab-2"}), ("/api/healthy", {}), ("/api/stop", {}),
                                ("/api/tell", {"request": ["port", "9995"]})):
                 code, r, _ = self.req("POST", path, body)
                 self.assertEqual(code, 200, path)
                 self.assertTrue(r["needs_root"], path)
                 self.assertIn("sudo python3 lab.py", r["cmd"], path)
-            self.assertIn("start 4", self.req("POST", "/api/launch", {"id": "lab-4"})[1]["cmd"])
+            self.assertIn("start 2", self.req("POST", "/api/launch", {"id": "lab-2"})[1]["cmd"])
         finally:
             web.is_root = real
 
@@ -444,8 +444,8 @@ class ClassCopyTest(unittest.TestCase):
         self.assertIsNone(st["portal"])
         self.assertFalse(st["network"])
         self.assertEqual(self.req("GET", "/api/hint?id=lab-2&n=1", key=None)[0], 200)
-        code, r, _ = self.req("POST", "/api/ask", {"id": "lab-3", "topic": "ips"}, key=None)
-        self.assertEqual(r["a"], labs.answer(3, "ips"))
+        code, r, _ = self.req("POST", "/api/ask", {"id": "lab-2", "topic": "ips"}, key=None)
+        self.assertEqual(r["a"], labs.answer(2, "ips"))
 
     def test_the_answers_need_the_key(self):
         code, r, _ = self.req("GET", "/api/answer?id=lab-2", key=None)
@@ -454,7 +454,7 @@ class ClassCopyTest(unittest.TestCase):
 
     def test_every_button_gives_the_command_for_your_own_host(self):
         before = state.load()
-        want = [("/api/launch", {"id": "lab-4"}, "sudo python3 lab.py start 4"),
+        want = [("/api/launch", {"id": "lab-2"}, "sudo python3 lab.py start 2"),
                 ("/api/launch", {"id": "overnight"}, "sudo python3 lab.py start 9"),
                 ("/api/launch", {"id": "overnight", "when": "soon"}, "sudo python3 lab.py start 9 --in 5"),
                 ("/api/check", {}, "sudo python3 lab.py check"),

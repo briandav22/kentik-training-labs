@@ -253,69 +253,6 @@ LABS = [     # type: List[Dict]
                "devices send to 9995. sudo python3 lab.py fix has the customer point the export at 9995. In the "
                "field there are two right fixes: the customer changes the export, or the agent listens on their port "
                "too. Kentik SE team: confirm where the agent's flow port is set."},
-    {"id": "lab-3", "track": "flow", "engine": 3, "label": "Lab 3", "art": "one-missing",
-     "time": 10, "level": "Medium", "course": "lab-one-missing",
-     "line": "Two devices look fine. The one that matters most shows nothing.",
-     "goal": "Work out why one device's flow is ignored, and fix it.",
-     "find": ["What is different about this one device?", "Does what the customer told you match what the device does?",
-              "Where would you fix it: on the router, or in Kentik?"],
-     "steps": [
-         {"cmd": "sudo python3 lab.py start 3", "text": "Open the ticket."},
-         "Ask the customer which address each device sends from.",
-         {"cmd": "sudo tcpdump -i lo -n -c 20 udp port 9995", "text": "Now look. List the lab network's source "
-          "addresses (10.1 and 10.2) you really see."},
-         "Compare the two lists.",
-         {"cmd": "sudo python3 lab.py check", "text": "Fix it on the router or in Kentik, then check."},
-     ],
-     "look": "edge-rtr-01 shows traffic in your portal again.",
-     "stuck": "Take a hint: they get more specific each time.",
-     "key": "The sending address in Kentik must match the address the flow really comes from.",
-     "needs": ["agent", "devices"], "adds": [],
-     "answer": "edge-rtr-01 exports from 10.1.1.1 (GigabitEthernet0/0/4), not its loopback 10.1.0.1. Two right fixes: "
-               "the router exports from its loopback (lab.py tell source edge-rtr-01 loopback), or the device's "
-               "sending IP changes in Kentik. python3 lab.py agent shows the unmatched address: keep it for the debrief."},
-    {"id": "lab-4", "track": "flow", "engine": 4, "label": "Lab 4", "art": "yesterday",
-     "time": 12, "level": "Hard", "course": "lab-worked-yesterday",
-     "line": "Fine yesterday. This morning, no new flow from any of the three.",
-     "goal": "Flow reaches the host and the agent is up. Find out why they never meet.",
-     "find": ["Is flow still arriving at the host?", "Is the agent still listening?",
-              "If both are true, what sits between them?"],
-     "steps": [
-         {"cmd": "sudo python3 lab.py start 4", "text": "Open the ticket."},
-         {"cmd": "sudo tcpdump -i lo -n -c 20 udp port 9995", "text": "Is flow arriving from the lab network (10.1 and "
-          "10.2)?"},
-         {"cmd": "sudo ss -ulnp | grep 9995", "text": "Is the agent listening?"},
-         {"cmd": "sudo python3 lab.py check", "text": "Find what sits between the two, remove it, then check."},
-     ],
-     "look": "Check says flow is reaching the agent again, and traffic returns in your portal.",
-     "stuck": "Both look fine? Ask the customer what changed. Then the hints get more specific.",
-     "key": "Arriving is not the same as delivered.",
-     "needs": ["agent", "devices"], "adds": [],
-     "answer": "One iptables rule tagged klab drops UDP 9995 from the lab network (10.0.0.0/14) on the host: tcpdump "
-               "sees every packet, the agent gets none of the lab network's, and the rule's counter climbs. The four "
-               "sites' routers keep sending, so their stories have no gap. Find it with sudo iptables -L INPUT -n -v --line-numbers and "
-               "delete it. Putting the network back to healthy also clears it."},
-    {"id": "lab-5", "track": "flow", "engine": 5, "label": "Lab 5", "art": "numbers",
-     "time": 10, "level": "Medium", "course": "lab-numbers-wrong",
-     "line": "Two devices see the same users. Kentik says one carries far less.",
-     "goal": "Explain why one device reads low, and make Kentik show the truth.",
-     "find": ["How far apart are the two numbers?", "Is the gap a round figure?", "What would Kentik need to know to fix it?"],
-     "steps": [
-         {"cmd": "sudo python3 lab.py start 5", "text": "Open the ticket. Give it five minutes to collect."},
-         "In **Data Explorer**, compare the traffic of `core-sw-01` and `edge-rtr-01` over the last 15 minutes. "
-         "How many times smaller is the switch?",
-         "Ask the customer the question that number suggests.",
-         "Fix it in your portal, on `core-sw-01`.",
-         "Wait a few minutes and compare the two devices again.",
-     ],
-     "look": "For new traffic, core-sw-01 and edge-rtr-01 show about the same volume for HQ users.",
-     "stuck": "Work out the gap first: a round number is a clue. Then the hints get more specific.",
-     "key": "A device that doesn't say everything about its flow makes every number wrong by the same factor.",
-     "needs": ["agent", "devices"], "adds": ["device-setting"],
-     "answer": "core-sw-01 samples 1 in 100 and doesn't say so. Set the device's sample rate to 100 in Kentik; it "
-               "applies to new flow. Start this lab a few minutes early so the gap is steady."},
-
-    # ---------------------------------------------------------------- ask the data
     {"id": "questions", "track": "explore", "engine": 0, "label": "Explore", "title": "Twelve questions", "art": "questions",
      "time": 25, "level": "Easy", "course": "twelve-questions",
      "line": "The questions every SE gets asked, answered from your own data.",
@@ -567,7 +504,6 @@ ADDS = {
     "agent": "your Universal Agent",
     "manual": "edge-rtr-01, core-sw-01 and branch-rtr-01, the three devices you added by hand",
     "devices": "the labs' other four devices and their five sites",
-    "device-setting": "the change you made to core-sw-01",   # not what it is: that would give lab 5 away
     "alert-policy": "the alert policy you built",
     "nms-device": "this host as a device in NMS",
     "tests": "the ping and DNS tests to example.com",

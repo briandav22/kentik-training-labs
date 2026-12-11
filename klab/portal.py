@@ -309,7 +309,6 @@ def _how(kind: str) -> str:
                    "(edge-rtr-01, core-sw-01, branch-rtr-01 and the four sites' routers) and the five sites: Lab "
                    "network, Slow internet, DNS alert, Website down and Branch outage. Their old traffic may stay.",
         "manual": "python3 lab.py portal reset takes these out with the rest, found by name.",
-        "device-setting": "Goes with the devices.",
         "alert-policy": "In your portal's alerting, delete the policy you built for web-01.",
         "nms-device": "In your portal's NMS, remove the device at 127.0.0.1.",
         "tests": "In your portal's synthetics, delete the two tests to example.com.",

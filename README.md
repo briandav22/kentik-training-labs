@@ -110,7 +110,7 @@ Five sites, each one router or a small network, each a use case to filter on in 
 
 | Site | Device | Sends from | What happens there |
 |---|---|---|---|
-| Lab network | `edge-rtr-01` (router), `core-sw-01` (switch), `branch-rtr-01` (router) | `10.1.0.1`, `10.1.0.2`, `10.2.0.1` | The labs' own network: labs 1 to 5, 9 and 10 change it |
+| Lab network | `edge-rtr-01` (router), `core-sw-01` (switch), `branch-rtr-01` (router) | `10.1.0.1`, `10.1.0.2`, `10.2.0.1` | The labs' own network: labs 1, 2, 9 and 10 change it |
 | Slow internet | `slow-edge-01` | `10.11.0.1` | Case 1 (lab 6) |
 | DNS alert | `dns-edge-01` | `10.12.0.1` | Case 2 (lab 7) |
 | Website down | `web-edge-01` | `10.13.0.1` | Case 3 (lab 8) |
@@ -127,10 +127,7 @@ Every address is made up: private ranges inside, documentation ranges outside.
 | # | Ticket |
 |---|---|
 | 1 | First look: what the setup added to the portal, and how to see one site on its own |
-| 2 | Still nothing |
-| 3 | One device missing |
-| 4 | It was working yesterday |
-| 5 | The numbers are wrong |
+| 2 | Still nothing: one device sends to the wrong port; `sudo python3 lab.py fix` has the customer fix it |
 | 6 | The internet is crawling (the Slow internet site) |
 | 7 | One DNS alert (the DNS alert site) |
 | 8 | Under attack (the Website down site) |
@@ -138,6 +135,8 @@ Every address is made up: private ranges inside, documentation ranges outside.
 | 10 | The cold case |
 | 11 | The server with no health |
 | 12 | The branch keeps cutting out (the Branch outage site) |
+
+Labs 3 to 5 (a wrong sending address, a host firewall, sampling nobody mentioned) came out on Dec 11, 2026: one missing-flow lab is enough for the course. The other labs keep their numbers.
 
 The tickets don't say what's wrong. That's the lab.
 
@@ -171,7 +170,6 @@ The two work the way real devices do:
 With sFlow:
 
 - `lab.py status` counts samples instead of flow records, and `lab.py listen` reads both kinds.
-- Lab 5 needs NetFlow, and `start 5` says so. Switching to sFlow closes it if it's open.
 - Small flows mostly go unseen, as with any sampling. On the DNS alert site, the laptop's check-ins every few minutes (three packets each) rarely show at 1 in 50; its database reads and its upload do.
 - Devices that were already in your portal keep the sample rate they were added with. After switching, `python3 lab.py onboard --update` sets it again; it also undoes any lab fix made in the portal.
 

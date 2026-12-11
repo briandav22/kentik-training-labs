@@ -275,23 +275,6 @@ class CliTest(unittest.TestCase):
             self.assertEqual(run("down")[0], 0)                        # and so does down
         self.assertEqual(state.load(), dict(state.baseline(), flow="sflow"))
 
-    def test_lab_5_needs_netflow(self):
-        st = state.baseline()
-        st["flow"] = "sflow"
-        state.save(st)
-        with as_root(running=4242):
-            rc, text = run("start", "5")
-            self.assertEqual(rc, 1)
-            self.assertIn("sudo python3 lab.py up --flow netflow", text)
-            for w in GIVEAWAYS[5]:
-                self.assertNotIn(w.lower(), text.lower())
-            self.assertEqual(state.load()["lab"], 0)
-            run("up", "--flow", "netflow", "--no-portal")
-            self.assertEqual(run("start", "5")[0], 0)
-            rc, text = run("up", "--flow", "sflow", "--no-portal")    # switching closes it
-            self.assertIn("Lab 5 only works", text)
-            self.assertEqual((state.load()["lab"], state.load()["sample"]), (0, state.baseline()["sample"]))
-
     def test_status_says_which_and_counts_samples(self):
         st = state.baseline()
         st["flow"] = "sflow"

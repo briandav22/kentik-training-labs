@@ -102,28 +102,6 @@ window.KlabArt = (() => {
           + text(276, y, v, { a: 'end', size: 10.5, mono: i === 1, w: bad ? 500 : 400, c: bad ? 'var(--amber-h)' : i === 0 ? 'var(--green-h)' : 'var(--text-2)' });
       }).join(''),
 
-    'one-missing': () => win(20, 12, 262, 104)
-      + [['edge-rtr-01', null], ['core-sw-01', [.4, .6, .5, .8, .7, .9, .6, .8]], ['branch-rtr-01', [.3, .5, .4, .6, .5, .7, .5, .6]]]
-        .map(([n, v], k) => {
-          const y = 44 + k * 24;
-          return text(34, y, n, { a: 'start', size: 11, w: 500, c: v ? 'var(--text-2)' : 'var(--amber-t)' })
-            + (v ? bars(140, y - 9, 124, 18, v) : path(`M140 ${y} h124`, { s: 'var(--amber-s)', sw: 1.6, dash: '5 4' }) + circle(272, y, 6, { f: 'var(--amber-f)', s: 'var(--amber-s)' }) + text(272, y + 0.5, '!', { size: 10, w: 500, c: 'var(--amber-h)' }));
-        }).join(''),
-
-    yesterday: () => rect(18, 20, 126, 92, { f: 'var(--surface-1)', s: 'var(--border-strong)', rx: 8 })
-      + text(28, 34, 'Yesterday', { a: 'start', size: 11, w: 500, c: 'var(--text-2)' })
-      + bars(28, 48, 106, 52, [.5, .6, .55, .7, .65, .8, .7, .75])
-      + rect(156, 20, 126, 92, { f: 'var(--surface-1)', s: 'var(--border-strong)', rx: 8 })
-      + text(166, 34, 'Today', { a: 'start', size: 11, w: 500, c: 'var(--text-2)' })
-      + path('M166 99 h106', { s: 'var(--border-strong)', sw: 1.5 })
-      + circle(266, 34, 7, { f: 'var(--red-f)', s: 'var(--red-s)' }) + path('M263 31 l6 6 m0 -6 l-6 6', { s: 'var(--red-h)', sw: 1.3 }),
-
-    numbers: () => path('M60 22 h180', { s: 'var(--border-strong)' }) + path('M60 22 v6 M240 22 v6', { s: 'var(--border-strong)' })
-      + text(150, 14, 'the same users', { size: 11, c: 'var(--text-3)' })
-      + rect(64, 34, 52, 70, { f: 'var(--c-blue)', rx: 4 }) + text(90, 116, 'edge-rtr-01', { size: 11, c: 'var(--text-2)' })
-      + rect(184, 92, 52, 12, { f: 'var(--c-blue)', rx: 3 }) + text(210, 116, 'core-sw-01', { size: 11, c: 'var(--text-2)' })
-      + text(150, 70, '≠', { size: 28, w: 500, c: 'var(--amber-t)' }),
-
     questions: () => win(18, 14, 186, 102)
       + [.95, .72, .55, .4, .26].map((v, k) => rect(30, 38 + k * 15, 160 * v, 9, { f: k ? 'var(--c-blue)' : 'var(--c-purple)', rx: 2, op: k ? 0.85 : 1 })).join('')
       + circle(246, 58, 24, { f: 'var(--surface-1)', s: 'var(--text-2)', sw: 3 }) + path('M263 75 l18 18', { s: 'var(--text-2)', sw: 5 })

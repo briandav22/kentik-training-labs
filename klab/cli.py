@@ -109,9 +109,6 @@ def cmd_up(args) -> int:
     flow = getattr(args, "flow", None) or was        # NetFlow unless asked; a choice stays until it's changed
     if flow != was or not os.path.exists(state.path("state.json")):
         st["flow"] = flow
-        if flow == "sflow" and st.get("lab") == 5:
-            st["lab"], st["sample"] = 0, state.baseline()["sample"]
-            print("Lab 5 only works when the lab network sends NetFlow, so it is closed now.")
         state.save(st)
     moved = _free_snmp_port()
     pid = _pid()
@@ -204,10 +201,6 @@ def cmd_start(args) -> int:
         print("No lab %d. See: python3 lab.py labs" % args.lab, file=sys.stderr)
         return 1
     old = state.load()
-    if args.lab == 5 and old.get("flow") == "sflow":
-        print("Lab 5 only works when the lab network sends NetFlow. Switch to it, then start the lab:\n"
-              "  sudo python3 lab.py up --flow netflow\n  sudo python3 lab.py start 5", file=sys.stderr)
-        return 1
     st = state.baseline()
     st["collector"], st["bind"] = old.get("collector", "127.0.0.1"), old.get("bind", True)
     st["flow"] = old.get("flow", "netflow")
@@ -379,8 +372,6 @@ def cmd_check(args) -> int:
     if not n:
         print("No lab is open.")
         return 0
-    if os.geteuid() != 0 and n == 4:
-        return 1 if _need_root("check") else 0
     if not _pid():
         print("The lab network isn't running. Start it: sudo python3 lab.py up")
         return 1

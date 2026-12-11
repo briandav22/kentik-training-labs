@@ -236,7 +236,7 @@ class EngineTest(unittest.TestCase):
 
 class LabsTest(unittest.TestCase):
     def test_each_fault_changes_exactly_what_it_should(self):
-        want = {1: set(), 2: {"ports"}, 3: {"source"}, 4: {"firewall"}, 5: {"sample"}, 6: {"sites"}, 7: {"sites"},
+        want = {1: set(), 2: {"ports"}, 6: {"sites"}, 7: {"sites"},
                 8: {"sites"}, 9: {"scenario"}, 10: {"scenario"}, 11: {"snmp"}, 12: {"sites"}}
         self.assertEqual(set(labs.LABS), set(want))
         for n, lab in labs.LABS.items():
@@ -287,9 +287,8 @@ class LabsTest(unittest.TestCase):
         self.assertIn("branch-edge-01", text)
 
     def test_the_customer_can_be_wrong(self):
-        self.assertIn("10.1.0.1", labs.answer(3, "ips"))            # what she believes, not what the router does
-        self.assertNotIn("2055", labs.answer(2, "port"))
-        self.assertIn("100", labs.answer(5, "sampling"))            # but she tells the truth when asked the right thing
+        self.assertNotIn("2055", labs.answer(2, "port"))            # what she believes, not what the router does
+        self.assertIn("10.1.0.1", labs.answer(2, "ips"))            # but she tells the truth when asked the right thing
 
 
 class ScenarioTest(unittest.TestCase):
@@ -397,7 +396,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual((rc, state.load()["ports"]), (0, {}))
         self.assertIn("edge-rtr-01", text)
         st = state.baseline()
-        st["lab"] = 3
+        st["lab"] = 6
         state.save(st)
         self.assertEqual(run("fix")[0], 1)
 

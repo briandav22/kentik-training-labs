@@ -5,9 +5,6 @@ from klab import site, sites, snmp
 
 GIVEAWAYS = {
     2: ["2055"],
-    3: ["10.1.1.1", "GigabitEthernet0/0/4"],
-    4: ["iptables", "DROP"],
-    5: ["100", "sampl"],
     6: [sites.UPDATE_SERVER, "update", "storm"],
     7: [sites.DB_SERVER, "5432", "db-01", "trail", "upload"],
     8: ["udp", "port 53", "flood", "reflection"],
