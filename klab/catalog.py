@@ -30,7 +30,8 @@ TRACKS = [   # type: List[Dict]
 # label and title (an engine lab's title comes from labs.py), art (the tile's drawing in ui/art.js),
 # time in minutes, level, course (the lesson that sends the room here), line (the tile's one line),
 # goal, find (what to find out), steps (text, or {"cmd", "text"}), look, stuck, key (the takeaway),
-# needs and adds (the portal before and after: what a reset takes out), answer (instructor only).
+# needs and adds (the portal before and after: what a reset takes out), answer (instructor only), and tour (the
+# instructor drives it on the big screen: the page shows no commands, questions or hints).
 LABS = [     # type: List[Dict]
     # ---------------------------------------------------------------- get set up
     {"id": "setup", "track": "setup", "engine": None, "label": "Setup", "title": "Set up your host", "art": "setup",
@@ -154,7 +155,9 @@ LABS = [     # type: List[Dict]
      "find": [], "steps": [], "look": "", "stuck": "", "key": "", "needs": [], "adds": [], "answer": ""},
 
     # ---------------------------------------------------------------- get flow into Kentik
-    {"id": "lab-1", "track": "flow", "engine": 1, "label": "Lab 1", "art": "first-look",
+    # A tour (Brian, Dec 11, 2026): the instructor shares their screen and shows the room around, so its page
+    # has the ticket and the steps but nothing to run, ask or hint: no side column.
+    {"id": "lab-1", "track": "flow", "engine": 1, "tour": True, "label": "Lab 1", "art": "first-look",
      "time": 20, "level": "Start here", "course": "enrich-flow",
      "line": "Your portal has data now. A tour with your instructor: your devices, then Data Explorer.",
      "goal": "With your instructor, check your devices are in and sending, then see your traffic by site, by "
@@ -167,12 +170,9 @@ LABS = [     # type: List[Dict]
          "In **Data Explorer**, show the last hour grouped by site. How is the traffic split between sites?",
          "Now group by application. What is the network carrying?",
          "Now group by device. Which devices carry the most?",
-         {"cmd": "sudo python3 lab.py check", "text": "Check from your host that every device made it into your "
-          "portal."},
      ],
      "look": "Your seven devices, each sending, and the last hour by site, by application and by device.",
-     "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. A device missing? Run python3 lab.py onboard. "
-              "Lost? Follow your instructor's screen.",
+     "stuck": "No traffic yet? A new portal takes 15 to 20 minutes. Lost? Follow your instructor's screen.",
      "key": "One set of flow, three questions: group by site, by application or by device. The site isn't in the "
             "flow record: Kentik adds it from the device.",
      "needs": ["agent", "devices"], "adds": [],
@@ -583,8 +583,9 @@ def public(lab: Dict) -> Dict:
         eng = labs.LABS[n]
         out.setdefault("title", eng["title"])
         out["ticket"] = {"from": labs.CUSTOMER, "lines": eng["ticket"]}
-        out["hints"] = len(eng["hints"])
-        out["asks"] = sorted(set(labs.QUESTIONS))
+        out["hints"] = 0 if lab.get("tour") else len(eng["hints"])
+        if not lab.get("tour"):
+            out["asks"] = sorted(set(labs.QUESTIONS))
     else:
         out["hints"] = 0
     out["adds_text"] = [ADDS[a] for a in lab["adds"]]

@@ -106,6 +106,7 @@ main { flex: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 22px 22
 .chip.open { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .chip.done { background: var(--green-f); color: var(--green-h); border-color: var(--green-s); }
 .lab-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.lab-grid.tour { grid-template-columns: minmax(0, 1fr); max-width: 900px; }
 .side { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface-1); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; }
 .card + .card { margin-top: 14px; }

@@ -356,6 +356,12 @@
       h('section', { class: 'card look' }, h('h3', null, 'What success looks like'), h('p', null, rich(l.look))),
       h('section', { class: 'card stuck' }, h('h3', null, 'If you’re stuck'), h('p', null, rich(l.stuck)))));
     mainCol.append(doneBlock(l, p));
+    // A tour has nothing to run, ask or hint: the instructor shows the room around on the big screen.
+    if (l.tour) {
+      if (instructor()) mainCol.append(instructorCard(l));
+      wrap.append(h('div', { class: 'lab-grid tour' }, mainCol));
+      return wrap;
+    }
     const side = h('aside', { class: 'side', 'aria-label': 'Run the lab' },
       runCard(l),
       l.asks ? askCard(l) : null,

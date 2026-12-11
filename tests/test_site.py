@@ -73,7 +73,11 @@ class CatalogTest(unittest.TestCase):
                 if isinstance(s, dict) and s.get("shot"):
                     self.assertTrue(os.path.isfile(os.path.join(UI, s["shot"]["src"])) and s["shot"].get("alt"),
                                     lab["id"])
-            if lab["engine"] is not None:
+            if lab.get("tour"):        # the instructor drives it: nothing to run, ask or hint on its page
+                self.assertFalse(any(isinstance(s, dict) and s.get("cmd") for s in lab["steps"]), lab["id"])
+                pub = catalog.public(lab)
+                self.assertEqual((pub["hints"], pub.get("asks")), (0, None), lab["id"])
+            elif lab["engine"] is not None:
                 self.assertTrue(any("lab.py" in s.get("cmd", "") for s in lab["steps"] if isinstance(s, dict)),
                                 "%s: a step should start it from the terminal too" % lab["id"])
 
