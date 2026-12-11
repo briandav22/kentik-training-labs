@@ -68,7 +68,11 @@ class CatalogTest(unittest.TestCase):
                 continue
             self.assertTrue(lab["steps"] and lab["look"] and lab["stuck"] and lab["key"] and lab["answer"], lab["id"])
             for s in lab["steps"]:
-                self.assertTrue(isinstance(s, str) or (s.get("cmd") and s.get("text")), lab["id"])
+                # A step is text, or text with a command to run, or text with a screenshot of the portal.
+                self.assertTrue(isinstance(s, str) or (s.get("text") and (s.get("cmd") or s.get("shot"))), lab["id"])
+                if isinstance(s, dict) and s.get("shot"):
+                    self.assertTrue(os.path.isfile(os.path.join(UI, s["shot"]["src"])) and s["shot"].get("alt"),
+                                    lab["id"])
             if lab["engine"] is not None:
                 self.assertTrue(any("lab.py" in s.get("cmd", "") for s in lab["steps"] if isinstance(s, dict)),
                                 "%s: a step should start it from the terminal too" % lab["id"])

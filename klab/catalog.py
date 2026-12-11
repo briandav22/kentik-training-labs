@@ -114,15 +114,24 @@ LABS = [     # type: List[Dict]
      "find": ["Which sites and devices did it add?", "Is every device sending?",
               "How long does a new portal take to show traffic?"],
      "steps": [
-         "Optional, for NMS on the four other routers: note your agent's ID. The SNMP credential is the `klab` "
-         "you made.",
-         {"cmd": "python3 lab.py portal set", "text": "Save your email, API token and region, and the NMS details if "
-          "you have them. Every new terminal gets them as environment variables."},
+         "Before you run anything, gather three things from your portal. Your email: open your [User Profile]"
+         "(https://portal.kentik.com/v4/profile/general); **General** shows the email you sign in with.",
+         {"text": "Your API token: on the same page, open the **Authentication** tab and use **Copy** next to "
+          "**API Token**. It works like a password, so keep it off screen and out of chat.",
+          "shot": {"src": "shots/start-token.png", "alt": "User Profile, Authentication tab: the API Token row with "
+                   "its Copy button."}},
+         {"text": "Your agent's ID: open [Universal Agents](https://portal.kentik.com/v4/settings/universal-agents) "
+          "and click your agent. **Agent Details** opens at the side; the number by **Agent ID** is the one you need.",
+          "shot": {"src": "shots/start-agent-id.png", "alt": "Settings, Universal Agents: the Agent Details panel, "
+                   "with an arrow at the Agent ID."}},
+         {"cmd": "python3 lab.py portal set", "text": "Paste them in as it asks: your email, your API token, the "
+          "region (`us`), your Agent ID, and `klab` for the SNMP credential. Every new terminal gets them as "
+          "environment variables."},
          {"cmd": "sudo python3 lab.py up", "text": "Add the rest: five sites and four routers. Your three devices "
           "stay as you made them."},
          "In your portal, put your three devices in the site **Lab network**.",
-         {"cmd": "python3 lab.py status", "text": "See the sites and their devices."},
-         "Leave it running. A new portal takes 15 to 20 minutes to show traffic.",
+         {"cmd": "python3 lab.py status", "text": "See the sites and their devices. Leave it running: a new portal "
+          "takes 15 to 20 minutes to show traffic."},
      ],
      "look": "lab.py up ends with \"Checked: all 7 devices and 5 sites are in your portal\", your three devices are "
              "in Lab network, and status lists every device sending.",
