@@ -20,9 +20,9 @@ from . import labs
 TRACKS = [   # type: List[Dict]
     {"id": "setup", "title": "Get set up", "sub": "Once, at the start: your host, your agent and your portal."},
     {"id": "flow", "title": "Get flow into Kentik", "sub": "Something in the setup is wrong. Find it and fix it."},
-    {"id": "explore", "title": "Ask the data", "sub": "Data Explorer on your own traffic."},
+    {"id": "explore", "title": "Ask the data", "sub": "Data Explorer and AI Advisor on your own traffic."},
     {"id": "cases", "title": "Cases", "sub": "The setup is fine. The answer is in the traffic."},
-    {"id": "platform", "title": "Beyond flow", "sub": "Alerting, NMS, synthetics and Kentik AI."},
+    {"id": "platform", "title": "Beyond flow", "sub": "Alerting, NMS and synthetics."},
 ]
 
 # Each lab: id (the page's address), track, engine (the lab.py lab it starts, 0 for a healthy network,
@@ -348,9 +348,8 @@ LABS = [     # type: List[Dict]
      "time": 25, "level": "Medium", "course": "case-dns", "portal_only": True,
      "line": "One laptop, one lookup, one alert. That's all security has.",
      "goal": "Work out the blast radius: what the laptop did before the block, and what it reached after.",
-     "find": ["What was the laptop doing before the block?", "Did it reach any critical servers?",
-              "Did anything leave the network, and where to?", "Which other hosts did it reach? Is anyone else "
-              "doing the same?"],
+     "find": ["What did the laptop do before the block?", "Which servers did it reach?",
+              "Did anything leave, and where to?", "Who else is doing the same?"],
      "steps": [
          "In **Data Explorer**, filter to the site `DNS alert` and to source address `10.42.7.23`, and look at the "
          "last hour. When does its traffic change?",
@@ -398,6 +397,72 @@ LABS = [     # type: List[Dict]
      "answer": "A UDP flood from source port 53 (a DNS reflection pattern) from hundreds of outside addresses to web-01 "
                "(10.13.60.10), arriving through web-edge-01, ten minutes in every thirty. Then build the alert that "
                "catches it."},
+    # Brian, Dec 11, 2026: AI Advisor moves to day 1, right before the wrap. Run the day's labs back as prompts, and
+    # check each answer against what the room found by hand in Data Explorer. Two tiles, so each fits on one screen.
+    {"id": "ai", "track": "explore", "engine": None, "label": "AI Advisor", "title": "Run it back with AI Advisor",
+     "art": "ai", "time": 20, "level": "Easy", "course": "ai-lab", "portal_only": True,
+     "line": "You answered these by hand today. Ask AI Advisor the same questions, and check its work.",
+     "goal": "Ask AI Advisor the questions you answered in Data Explorer, and compare its answers and queries with "
+             "yours.",
+     "find": ["Does its answer match yours?", "Which queries did it run? The same ones you built?",
+              "What did it miss, or get wrong?"],
+     "steps": [
+         {"portal": True, "cmd": "Which of my sites and devices sent flow in the last hour, and which site sent the "
+          "most traffic?", "text": "**First look.** Open **AI Advisor** and ask this."},
+         {"portal": True, "cmd": "On the site Lab network, who were the top talkers in the last hour, and which "
+          "application moved the most bytes?", "text": "**Common questions.**"},
+         {"portal": True, "cmd": "Users at the site Slow internet say the internet crawls every half hour. What fills "
+          "its internet link, who is behind it, and who owns the source?", "text": "**Case 1.**"},
+         "For each answer, open a step's details. Is it the same group by, measure and filter you used? What did it "
+         "miss?",
+     ],
+     "look": "Answers that match what you found by hand, with the queries behind them, and one thing you'd tell it "
+             "to do differently.",
+     "stuck": "A vague answer? Add the site, a device or an address, and a time range, to the question.",
+     "key": "AI Advisor runs the same queries you learned today. Check its work.",
+     "needs": ["agent", "devices"], "adds": [],
+     "answer": "First look: eight devices in six sites; Website down usually sends the most (its attack), then the "
+               "Lab network. Common questions: app-01 (10.1.60.25), software updates (13.64.0.221) and the shop "
+               "(203.0.113.10) on top; https moves the most bytes; DNS has the most flows and the fewest bytes. "
+               "Case 1: software updates from 13.64.0.221, Microsoft by Source ASN and Source Public Cloud Provider, "
+               "pulled by nearly every user in 10.11.20.0/24 at :00 and :30, filling slow-edge-01's 100 Mbps link. "
+               "Let the room find the gaps: AI Advisor may not know the link's size or what 10.11.20.0/24 is "
+               "without network context. Kentik SE team: confirm AI Advisor is on in the students' portals and "
+               "the labels (AI Advisor, the step details)."},
+    {"id": "ai-cases", "track": "explore", "engine": None, "label": "AI Advisor", "title": "Run the cases back",
+     "art": "ai", "time": 25, "level": "Medium", "course": "ai-lab", "portal_only": True,
+     "line": "The harder cases, as prompts. Then keep the best one as a runbook.",
+     "goal": "Ask AI Advisor about the DNS alert, the attack and the grid member, compare its answers with yours, "
+             "and save one session as a runbook.",
+     "find": ["Does it find the blast radius you found?", "Does it read the firewall's own fields?",
+              "Which answer would you hand to a colleague as a runbook?"],
+     "steps": [
+         {"portal": True, "cmd": "Our DNS security blocked 10.42.7.23 for looking up a known-bad domain. What did it "
+          "do in the ten minutes before and after the block, did anything leave the network, and is anyone else "
+          "doing the same?", "text": "**Case 2.**"},
+         {"portal": True, "cmd": "The web server at the site Website down stops answering every half hour. What is "
+          "arriving, from how many sources, and what marks it out from normal traffic?", "text": "**Case 3.**"},
+         {"portal": True, "cmd": "Our Infoblox grid member 10.70.1.10 keeps dropping off the grid for ten minutes at "
+          "a time. Where does its traffic to the Grid Master 10.20.1.5 stop, and what does dc-fw-01 say it did "
+          "with it?", "text": "**The grid lab.**"},
+         "Turn the session you liked best into a runbook. Read the steps it wrote: would a colleague get the same "
+         "answer?",
+     ],
+     "look": "Three answers checked against yours, and a saved runbook you could hand to a colleague.",
+     "stuck": "If it stops short, ask the next question yourself: \"Group that by destination port\", or \"Add Firewall "
+              "Event\".",
+     "key": "Check the evidence, then keep the good ones as runbooks.",
+     "needs": ["agent", "devices"], "adds": ["runbook"],
+     "answer": "Case 2: a beacon to 143.255.14.147 on TCP 443 once a minute before the block (threat intelligence "
+               "should know it), then an SMB scan of the HR and eng VLANs (10.42.9.12 and 10.42.12.30 answer), "
+               "about 100 MB a minute from fs01 (10.22.1.20), about 90 MB a minute to 52.217.94.208 (AWS S3), "
+               "unanswered tries at payments-db (10.32.8.40) on 1433, and 10.42.9.12 calling the C2 too. Case 3: a "
+               "UDP flood from source port 53, hundreds of outside sources, to web-01 (10.13.60.10). Grid: every "
+               "try from 10.70.1.10 on UDP 1194 and 2114 is denied (Firewall Event 3) on ethernet1/4, the SD-WAN "
+               "interface, while the office's traffic there is allowed; London is fine. Watch whether it uses "
+               "Firewall Event without being told. Kentik SE team: confirm AI Advisor reads device-specific "
+               "dimensions (Firewall Event) and threat intelligence, and the label for saving a session as a "
+               "runbook."},
     {"id": "case-4", "track": "cases", "engine": 12, "label": "Case 4", "art": "outage",
      "time": 20, "level": "Medium", "course": "case-outage",
      "line": "The branch drops for a minute, then crawls, then it's fine. Again and again.",
@@ -511,27 +576,6 @@ LABS = [     # type: List[Dict]
      "needs": ["agent"], "adds": ["tests"],
      "answer": "example.com is a reserved example domain that resolves and answers on the real internet, so it is safe "
                "to test. Kentik SE team: confirm the portal steps and labels in the students' portals."},
-    {"id": "ai", "track": "platform", "engine": 6, "replay": True, "label": "Kentik AI",
-     "title": "Re-solve Case 1 with AI Advisor", "art": "ai",
-     "time": 40, "level": "Medium", "course": "ai-lab",
-     "line": "Ask AI Advisor the question you answered by hand, and check its work.",
-     "goal": "Ask, check the work, teach it your network, and keep the result as a runbook.",
-     "find": ["Does its answer match yours?", "What did it miss?", "What changes when it knows your network?"],
-     "steps": [
-         {"cmd": "sudo python3 lab.py start 6", "text": "Start Case 1's traffic again and give it five minutes."},
-         "Ask AI Advisor: \"The internet link on slow-edge-01 is full. What is using it, who is behind it, and since when?\"",
-         "Read its plan and its queries. Does the answer match what you found yesterday? What did it miss?",
-         "Add to the custom network context: `10.11.20.0/24` is the office's users, and `slow-edge-01`'s "
-         "GigabitEthernet0/0/0 is its 100 Mbps internet link. Ask again.",
-         "Turn the session into a runbook called \"Full internet link\". Read the steps it wrote.",
-     ],
-     "look": "An answer that matches what you found in Case 1, names the office's users, and a saved runbook you "
-             "could hand to a colleague.",
-     "stuck": "If the answer is vague, give it the device name and a time range in the question.",
-     "key": "Check the work: the plan and the queries are the evidence.",
-     "needs": ["agent", "devices"], "adds": ["network-context", "runbook"],
-     "answer": "Start Case 1's traffic again first so there is something current to find. Kentik SE team: confirm the "
-               "portal steps and labels in the students' portals."},
 ]
 
 # What each kind of thing a lab adds is called on the site, and whether a reset can take it out.
@@ -543,7 +587,7 @@ ADDS = {
     "nms-device": "this host as a device in NMS",
     "tests": "the ping and DNS tests to example.com",
     "network-context": "the custom network context you added",
-    "runbook": "the runbook \"Full internet link\"",
+    "runbook": "the runbook you saved from AI Advisor",
     "custom-dimension": "the custom dimension Network Assets",
     "custom-apps": "the custom applications CRM and Orders App",
 }

@@ -74,7 +74,9 @@ class CatalogTest(unittest.TestCase):
                     self.assertTrue(os.path.isfile(os.path.join(UI, s["shot"]["src"])) and s["shot"].get("alt"),
                                     lab["id"])
             if lab.get("tour") or lab.get("portal_only"):     # nothing to run, ask or hint on its page
-                self.assertFalse(any(isinstance(s, dict) and s.get("cmd") for s in lab["steps"]), lab["id"])
+                # A value to paste into the portal (an address, an AI Advisor prompt) is fine; a command isn't.
+                self.assertFalse(any(isinstance(s, dict) and s.get("cmd") and not s.get("portal")
+                                     for s in lab["steps"]), lab["id"])
                 pub = catalog.public(lab)
                 self.assertEqual((pub["hints"], pub.get("asks")), (0, None), lab["id"])
             elif lab["engine"] is not None:
