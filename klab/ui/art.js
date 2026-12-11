@@ -115,7 +115,7 @@ window.KlabArt = (() => {
       + text(148, 100, 'the internet link', { size: 11, c: 'var(--text-3)' }),
 
     'dns-alert': () => rect(26, 56, 70, 44, { f: 'var(--gray-f)', s: 'var(--gray-s)', rx: 5 }) + path('M16 104 h90', { s: 'var(--gray-s)', sw: 4 })
-      + text(61, 78, '.77', { size: 11, mono: true, c: 'var(--gray-h)' })
+      + text(61, 78, '.23', { size: 11, mono: true, c: 'var(--gray-h)' })
       + bell(140, 40) + circle(152, 26, 7, { f: 'var(--c-red)' }) + text(152, 26.5, '1', { size: 10, w: 500, c: 'var(--surface-1)' })
       + path('M104 78 C 160 78, 190 70, 232 70', { s: 'var(--border-strong)', sw: 1.4, dash: '4 5' })
       + circle(256, 70, 22, { f: 'var(--gray-f)', s: 'var(--gray-s)' }) + path('M234 70 h44 M256 48 q-12 22 0 44 q12 -22 0 -44', { s: 'var(--gray-s)', sw: 1.2 })

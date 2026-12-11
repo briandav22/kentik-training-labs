@@ -12,15 +12,17 @@ down at :20 and :50, Branch outage at :15 and :45), so whenever the room comes b
 stretch and the problem side by side. Opening the site's lab (lab.py start 6, 7, 8 or 12) starts its problem now.
 
 Each site is one of the course's cases, and its addresses say which: 10.11 is case 1 (Slow internet), 10.12 case 2
-(DNS alert), 10.13 case 3 (Website down), 10.14 case 4 (Branch outage). All addresses are illustrative: RFC 1918
-inside, documentation ranges outside.
+(DNS alert, whose router is 10.12.0.1; its hosts keep the blast radius lab's addresses, 10.42, 10.22 and 10.32),
+10.13 case 3 (Website down), 10.14 case 4 (Branch outage). Addresses are illustrative: RFC 1918 inside,
+documentation ranges outside, except three real ones on purpose: case 1's updates (Microsoft) and case 2's C2 and
+S3, so Kentik's own enrichment has something to name.
 """
 import ipaddress
 import random
 from collections import OrderedDict
 from typing import Dict, List, Optional, Tuple
 
-from . import site
+from . import blast, site
 from .netflow import rec
 
 CYCLE = 1800          # each site's problem comes back every half hour
@@ -49,17 +51,20 @@ SITES = [   # type: List[Dict]
      "ifs": OrderedDict([(1, ("GigabitEthernet0/0/0", 100 * M, "Internet: ISP, 100 Mbps")),
                          (2, ("GigabitEthernet0/0/1", 1 * G, "LAN: office users"))]),
      "lan": 2, "wan": 1, "users": ("10.11.20.0/24", 40), "rate": 5.0, "services": _SAAS},
+    # Brian, Dec 11, 2026: the blast radius story (klab/blast.py), on this one router.
     {"id": "dns", "name": "DNS alert", "lab": 7, "device": "dns-edge-01", "ip": "10.12.0.1", "offset": 600,
-     "story": "Security's DNS service flagged one laptop for looking up a known bad domain.",
-     "answer": "10.12.20.77 checks in with 203.0.113.66 every few minutes, all day. In each trouble window it reads "
-               "db-01 (10.12.60.40, port 5432) for three minutes, then uploads about 1 MB/s to 203.0.113.66 on 443.",
+     "story": "DNS security blocked one laptop's lookup of a known bad name.",
+     "answer": "Before each block, 10.42.7.23 calls 143.255.14.147 on 443 once a minute by address and sweeps dc01 "
+               "with LDAP. After it: it scans the HR and eng VLANs on 445 (10.42.9.12 and 10.42.12.30 answer), reads "
+               "about 100 MB a minute from fs01 and sends about 90 MB a minute to S3 (52.217.94.208), tries "
+               "payments-db on 1433 with no reply, and 10.42.9.12 starts calling 143.255.14.147 too.",
      "ifs": OrderedDict([(1, ("GigabitEthernet0/0/0", 1 * G, "Internet: ISP, 1 Gbps")),
-                         (2, ("GigabitEthernet0/0/1", 1 * G, "LAN: users")),
-                         (3, ("GigabitEthernet0/0/2", 1 * G, "LAN: servers"))]),
-     "lan": 2, "wan": 1, "srv": 3, "users": ("10.12.20.0/24", 30, (77,)), "rate": 4.0,
-     "services": [s for s in _SAAS if s[0] != "software updates"] + [
-         ("app-01", "10.12.60.25", 8443, 6, 15, 8000, 60000, "srv"),
-         ("db-01", "10.12.60.40", 5432, 6, 3, 6000, 40000, "srv")]},
+                         (2, ("GigabitEthernet0/0/1", 1 * G, "Finance VLAN 10.42.7.0/24")),
+                         (3, ("GigabitEthernet0/0/2", 1 * G, "HR VLAN 10.42.9.0/24")),
+                         (4, ("GigabitEthernet0/0/3", 1 * G, "Eng VLAN 10.42.12.0/24")),
+                         (5, ("GigabitEthernet0/0/4", 1 * G, "Servers 10.22.1.0/24")),
+                         (6, ("GigabitEthernet0/0/5", 1 * G, "Databases 10.32.8.0/24"))]),
+     "lan": 2, "wan": 1, "users": ("10.42.7.0/24", 18, (23,)), "services": []},
     {"id": "web", "name": "Website down", "lab": 8, "device": "web-edge-01", "ip": "10.13.0.1", "offset": 1200,
      "story": "The public website stops answering.",
      "answer": "A UDP flood from source port 53 (a DNS reflection pattern) from hundreds of outside addresses at web-01 "
@@ -88,12 +93,11 @@ UPDATE_SERVER = "13.64.0.221"         # Slow internet: where the big download co
                                       # not a documentation one (Brian, Dec 11, 2026), so Kentik's own enrichment
                                       # names it: Source ASN, Source Public Cloud Provider and Service.
 WEB_SERVER = "10.13.60.10"            # Website down: web-01, the public website
-TRAIL_LAPTOP = "10.12.20.77"          # DNS alert: the laptop security flagged
-DB_SERVER = "10.12.60.40"             # DNS alert: db-01
-BAD_HOST = "203.0.113.66"             # DNS alert: what update-cdn[.]example resolves to
-BAD_DOMAIN = "update-cdn[.]example"
+TRAIL_LAPTOP = blast.P0                # DNS alert: the laptop whose lookup was blocked
+BAD_HOST = blast.C2                   # DNS alert: the outside address it calls (real, on threat lists)
+BAD_DOMAIN = blast.BAD_NAME
 _OUTSIDE = ["192.0.2.%d", "198.51.100.%d", "203.0.113.%d"]
-_KNOWN = {s[1] for s in _SAAS} | {BAD_HOST}     # the attack and the customers never borrow a known address
+_KNOWN = {s[1] for s in _SAAS} | {blast.C2, blast.S3}     # the attack and the customers never borrow a known address
 
 # The labs' own three devices answer SNMP too. Their interface speeds (site.py names the interfaces).
 _LAB_SPEEDS = {("branch-rtr-01", 1): 100 * M}
@@ -227,16 +231,7 @@ def _slow(s, interval, now, rng, on, a, out):
 
 
 def _dns(s, interval, now, rng, on, a, out):
-    _everyday(s, interval, now, rng, out)
-    if rng.random() < interval / 240.0:     # always: the laptop checks in every few minutes
-        _talk(out, TRAIL_LAPTOP, BAD_HOST, rng.randint(49152, 65535), 443, 6, s["lan"], s["wan"], 600, 900, now)
-    if on and a < 180:                      # it reads from the database
-        if rng.random() < interval / 3.0:
-            _talk(out, TRAIL_LAPTOP, DB_SERVER, rng.randint(49152, 65535), 5432, 6, s["lan"], s["srv"],
-                  4800, rng.randint(150, 300) * 1200, now)
-    elif on:                                # then sends a lot to the outside address
-        _talk(out, TRAIL_LAPTOP, BAD_HOST, 51515, 443, 6, s["lan"], s["wan"],
-              int(1100000 * interval * rng.uniform(0.8, 1.2)), int(9000 * interval), now)
+    out += blast.generate(blast.phase(a, EVENT, CYCLE), interval, now, rng)
 
 
 def _outside(rng: random.Random, ranges: List[str]) -> str:

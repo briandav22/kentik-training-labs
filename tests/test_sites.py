@@ -10,15 +10,16 @@ import unittest
 
 os.environ.setdefault("KLAB_HOME", tempfile.mkdtemp(prefix="klab-test-"))
 
-from klab import events, site, sites, snmpsim, system   # noqa: E402
+from klab import blast, events, site, sites, snmpsim, system   # noqa: E402
 
 T0 = 1_800_000_000.0        # on the half hour, so each site's clock is easy to read
 DOCS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
 
 
 def outside(ip):
-    # Documentation ranges, and the one real address: the updates come from Microsoft (Brian, Dec 11, 2026).
-    return ip == "13.64.0.221" or any(ipaddress.ip_address(ip) in n for n in DOCS)
+    # Documentation ranges, and the real addresses Brian chose (Dec 11, 2026) so Kentik's enrichment names them:
+    # case 1's updates (Microsoft) and case 2's C2 and S3.
+    return ip in ("13.64.0.221", blast.C2, blast.S3) or any(ipaddress.ip_address(ip) in n for n in DOCS)
 
 
 def run_site(sid, seconds, start_age, seed=11):
@@ -47,7 +48,7 @@ class SitesTest(unittest.TestCase):
                 self.assertTrue(outside(ip) or ipaddress.ip_address(ip).is_private, label)
         for ip in (sites.UPDATE_SERVER, sites.BAD_HOST):
             self.assertTrue(outside(ip), ip)
-        for ip in (sites.WEB_SERVER, sites.TRAIL_LAPTOP, sites.DB_SERVER):
+        for ip in (sites.WEB_SERVER, sites.TRAIL_LAPTOP, blast.FS01, blast.PAYDB, blast.DC01):
             self.assertTrue(ipaddress.ip_address(ip).is_private, ip)
 
     def test_the_lab_firewall_rule_covers_the_labs_devices_and_none_of_the_sites(self):
@@ -114,19 +115,27 @@ class SitesTest(unittest.TestCase):
         pulling = {r["dst"] for r in busy if r["src"] == sites.UPDATE_SERVER}
         self.assertGreater(len(pulling), 15)
 
-    def test_dns_alert_checks_in_all_day_then_reads_the_database_then_uploads(self):
-        quiet = run_site("dns", 1100, 600)
-        checkins = [r for r in quiet if r["src"] == sites.TRAIL_LAPTOP and r["dst"] == sites.BAD_HOST]
-        self.assertGreaterEqual(len(checkins), 2)
-        self.assertLess(sum(r["bytes"] for r in checkins), 100000)
-        early = run_site("dns", 170, 0)
-        reads = [r for r in early if r["src"] == sites.DB_SERVER and r["dst"] == sites.TRAIL_LAPTOP]
-        self.assertGreater(sum(r["bytes"] for r in reads), 5e6)
-        self.assertFalse([r for r in early if r["sport"] == 51515])
-        late = run_site("dns", 60, 300)
-        up = [r for r in late if r["src"] == sites.TRAIL_LAPTOP and r["dst"] == sites.BAD_HOST]
-        self.assertGreater(sum(r["bytes"] for r in up), 50e6)
-        self.assertEqual({(r["in_if"], r["out_if"]) for r in up}, {(2, 1)})     # from the users, out to the ISP
+    def test_dns_alert_runs_the_blast_radius_story(self):
+        laptop, c2 = blast.P0, blast.C2
+        before = run_site("dns", 600, 1200)                   # the ten minutes before the block
+        calls = [r for r in before if r["src"] == laptop and r["dst"] == c2]
+        self.assertTrue(9 <= len(calls) <= 11, len(calls))   # once a minute
+        self.assertFalse([r for r in before if r["dst"] == blast.S3 and r["src"] == laptop])
+        after = run_site("dns", 300, 0)
+        up = sum(r["bytes"] for r in after if r["src"] == laptop and r["dst"] == blast.S3)
+        self.assertTrue(300e6 < up < 600e6, up)              # about 90 MB a minute
+        read = sum(r["bytes"] for r in after if r["src"] == blast.FS01 and r["dst"] == laptop)
+        self.assertTrue(300e6 < read < 700e6, read)
+        tried = {r["dst"] for r in after if r["src"] == laptop and r["dport"] == 445}
+        self.assertGreater(len(tried), 250)
+        answered = {r["src"] for r in after if r["dst"] == laptop and r["sport"] == 445 and r["src"] != blast.FS01}
+        self.assertEqual(answered, {blast.HR_HOST, blast.ENG_HOST})
+        self.assertFalse([r for r in after if r["src"] == blast.PAYDB])                # payments-db never answers
+        self.assertTrue([r for r in after if r["src"] == blast.HR_HOST and r["dst"] == c2])
+        quiet = run_site("dns", 300, 700)                     # quarantined
+        self.assertFalse([r for r in quiet if laptop in (r["src"], r["dst"]) or blast.HR_HOST == r["src"]])
+        self.assertTrue(quiet)
+        self.assertEqual({(r["in_if"], r["out_if"]) for r in after if r["dst"] == blast.S3}, {(2, 1), (4, 1)})
 
     def test_website_down_is_many_sources_one_target_one_kind_of_packet(self):
         busy = run_site("web", 20, 0)

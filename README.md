@@ -129,7 +129,7 @@ Every address is made up: private ranges inside, documentation ranges outside.
 | 1 | First look: what the setup added to the portal, and how to see one site on its own |
 | 2 | Still nothing: one device sends to the wrong port; `sudo python3 lab.py fix` has the customer fix it |
 | 6 | The internet is crawling (the Slow internet site) |
-| 7 | One DNS alert (the DNS alert site) |
+| 7 | One DNS alert (the DNS alert site): Brian's blast radius lab, on the site's one router (`klab/blast.py`) |
 | 8 | Under attack (the Website down site) |
 | 9 | What happened overnight? |
 | 10 | The cold case |
@@ -137,6 +137,8 @@ Every address is made up: private ranges inside, documentation ranges outside.
 | 12 | The branch keeps cutting out (the Branch outage site) |
 
 Labs 3 to 5 (a wrong sending address, a host firewall, sampling nobody mentioned) came out on Dec 11, 2026: one missing-flow lab is enough for the course. The other labs keep their numbers.
+
+Case 2 (lab 7) became Brian's blast radius lab on Dec 11, 2026 (`presentation-hub`, `labs/blast-radius-lab`): a finance laptop, 10.42.7.23, is blocked looking up a known bad name at :10 and :40. The ten minutes before each block it calls 143.255.14.147 once a minute; the ten after, it scans the HR and eng VLANs, reads from the file server, uploads to S3 and tries payments-db; the next ten it's quarantined. It runs on the DNS alert site's one router, `dns-edge-01`, with the original's hosts and addresses, so `lab.py up` starts it with everything else. The C2 (143.255.14.147) and S3 (52.217.94.208) addresses are real on purpose, so Kentik's threat intelligence and public cloud dimensions name them; the lab never connects to them. Like case 1, it's done all in the portal: no command.
 
 The tickets don't say what's wrong. That's the lab.
 
@@ -170,7 +172,7 @@ The two work the way real devices do:
 With sFlow:
 
 - `lab.py status` counts samples instead of flow records, and `lab.py listen` reads both kinds.
-- Small flows mostly go unseen, as with any sampling. On the DNS alert site, the laptop's check-ins every few minutes (three packets each) rarely show at 1 in 50; its database reads and its upload do.
+- Small flows mostly go unseen, as with any sampling. On the DNS alert site, the laptop's once-a-minute check-ins (a few packets each) rarely show at 1 in 50; its file share read and its upload do.
 - Devices that were already in your portal keep the sample rate they were added with. After switching, `python3 lab.py onboard --update` sets it again; it also undoes any lab fix made in the portal.
 
 **Why try it.** Brian, Dec 5, 2026: would sFlow devices fill a new portal sooner, since there's no template to wait for? The template can delay a device's first flow by 30 seconds at most, so it probably isn't what makes a new portal take 15 to 20 minutes; timing both answers it. Use two fresh portals (a new sign-up for each), each with its own lab host and agent:

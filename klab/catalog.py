@@ -202,11 +202,11 @@ LABS = [     # type: List[Dict]
          "In your portal's **Settings**, open **Custom Dimensions** and add one called **Network Assets**.",
          {"portal": True, "cmd": "10.1.60.53,10.1.60.54", "text": "Add a value **DNS Servers** that matches these addresses, as "
           "source or destination."},
-         {"portal": True, "cmd": "10.1.60.40,10.12.60.40", "text": "Add **Databases** for these."},
-         {"portal": True, "cmd": "10.1.60.25,10.12.60.25", "text": "Add **App Servers** for these."},
+         {"portal": True, "cmd": "10.1.60.40,10.32.8.40", "text": "Add **Databases** for these."},
+         {"portal": True, "cmd": "10.1.60.25", "text": "Add **App Servers** for this one."},
          {"portal": True, "cmd": "198.51.100.40", "text": "In **Settings**, open **Custom Applications** and add **CRM**: TCP port "
           "443 to this address."},
-         {"portal": True, "cmd": "10.1.60.25,10.12.60.25", "text": "Add **Orders App**: TCP port 8443 to these."},
+         {"portal": True, "cmd": "10.1.60.25", "text": "Add **Orders App**: TCP port 8443 to this one."},
          "Give it five minutes: only new flow gets the names. Then in **Data Explorer**, group the last 15 minutes "
          "by **Network Assets**, then by **Application**.",
      ],
@@ -217,10 +217,10 @@ LABS = [     # type: List[Dict]
      "key": "The router sends addresses and ports. You add the names, once, and every new flow carries them.",
      "needs": ["agent", "devices"], "adds": ["custom-dimension", "custom-apps"],
      "answer": "Network Assets: DNS Servers = ns1 10.1.60.53 and ns2 10.1.60.54 (the Lab network's own, which users "
-               "query on UDP 53); Databases = db-01 10.1.60.40 (Lab network) and 10.12.60.40 (DNS alert site); App "
-               "Servers = app-01 10.1.60.25 and 10.12.60.25. Custom applications: CRM = TCP 443 to 198.51.100.40 "
+               "query on UDP 53); Databases = db-01 10.1.60.40 (Lab network) and payments-db 10.32.8.40 (DNS alert "
+               "site); App Servers = app-01 10.1.60.25. Custom applications: CRM = TCP 443 to 198.51.100.40 "
                "(every site's CRM); Orders App = TCP 8443 to app-01, which showed as a bare port before. The "
-               "Databases label pays off in Case 2: the laptop reads db-01 at 10.12.60.40. Names apply to new flow "
+               "Databases label pays off in Case 2: the laptop tries payments-db at 10.32.8.40. Names apply to new flow "
                "only, so leave five minutes before Data Explorer. Kentik SE team: confirm the custom dimension "
                "name rule (Kentik may want a c_ prefix), that a populator can match source or destination, that a "
                "custom application takes a protocol, port and addresses, and that both apply only to new flow."},
@@ -303,28 +303,40 @@ LABS = [     # type: List[Dict]
                "(10.11.20.0/24) at once, filling its 100 Mbps internet link on slow-edge-01 for ten minutes at :00 and "
                ":30. Group by Source IP, then add Source ASN, Source Public Cloud Provider and Source Public Cloud "
                "Service: the built-in enrichment names Microsoft without any setup. Spread or cache the updates."},
+    # Brian, Dec 11, 2026: case 2 is his blast radius lab (klab/blast.py), all in the portal like case 1.
     {"id": "case-2", "track": "cases", "engine": 7, "label": "Case 2", "art": "dns-alert",
-     "time": 20, "level": "Medium", "course": "case-dns",
+     "time": 25, "level": "Medium", "course": "case-dns", "portal_only": True,
      "line": "One laptop, one lookup, one alert. That's all security has.",
-     "goal": "Rebuild what one laptop did, before and after the alert.",
-     "find": ["When did the laptop first talk to that address?", "How much data went out, and when?",
-              "What did it touch inside before that?"],
+     "goal": "Work out the blast radius: what the laptop did before the block, and what it reached after.",
+     "find": ["What was the laptop doing before the block?", "Did it reach any critical servers?",
+              "Did anything leave the network, and where to?", "Which other hosts did it reach? Is anyone else "
+              "doing the same?"],
      "steps": [
-         {"cmd": "sudo python3 lab.py start 7", "text": "Open the case."},
-         "In **Data Explorer**, filter to the site `DNS alert` and to source address `10.12.20.77`. Widen the time "
-         "range to the whole day.",
-         "Group by destination address. Which destination is not one the other laptops use?",
-         "Look at that one destination over time. When did it start? What happens every half hour?",
-         "What did the laptop talk to inside the network just before each big transfer?",
+         "In **Data Explorer**, filter to the site `DNS alert` and to source address `10.42.7.23`, and look at the "
+         "last hour. When does its traffic change?",
+         "Look at the ten minutes before that change. Which outside address does it talk to, and how often? Does "
+         "Kentik's threat intelligence know it?",
+         "Now the ten minutes after. Group by destination address and port: which servers does it reach, and how "
+         "much comes back?",
+         "Did anything leave? Add the destination's public cloud dimensions. Where did it go, and how much?",
+         "Put the laptop's address as the destination instead: which office hosts answered it? Then filter on the "
+         "outside address from step 2: who else talks to it?",
      ],
-     "look": "Hours of small, regular check-ins to one outside address, then large transfers out, each with an inside "
-             "conversation just before it.",
-     "stuck": "Filter on the destination 203.0.113.66 and group by source address to see who else talks to it.",
-     "key": "DNS says what a host asked for. Flow says what it did next.",
+     "look": "A timeline for one laptop: what it did before the block, every server and host it reached after it, "
+             "what left and where to, and anyone else now doing the same.",
+     "stuck": "Compare the ten minutes before the change with the ten after. Then flip the filter: the laptop as the "
+              "destination shows who answered it.",
+     "key": "The alert is one moment. Flow shows the blast radius: before, after, and who else.",
      "needs": ["agent", "devices"], "adds": [],
-     "answer": "Small regular check-ins to 203.0.113.66 on port 443 all day; in each trouble window, connections to "
-               "db-01 (10.12.60.40, port 5432) for three minutes, then a large upload to 203.0.113.66 for seven. The "
-               "trail is hours older than the alert; data left; look at the database."},
+     "answer": "The block happens at :10 and :40. Before it (ten minutes): 10.42.7.23 calls 143.255.14.147 on TCP 443 "
+               "once a minute, by address, so DNS never saw it, and sweeps dc01 (10.22.1.10) with LDAP about once a "
+               "second. After it: it retries the blocked name twice a second; scans every address in the HR and eng "
+               "VLANs on TCP 445, one a second, and only 10.42.9.12 and 10.42.12.30 answer; reads about 100 MB a "
+               "minute from fs01 (10.22.1.20); sends about 90 MB a minute to 52.217.94.208, which Kentik names AWS "
+               "S3; tries payments-db (10.32.8.40) on 1433 every 15 s with no reply; and 10.42.9.12 starts calling "
+               "143.255.14.147 too. Ten minutes later both laptops go quiet (quarantined). Kentik SE team: confirm "
+               "the threat intelligence and public cloud dimension names, and what they show for 143.255.14.147 "
+               "and 52.217.94.208."},
     {"id": "case-3", "track": "cases", "engine": 8, "label": "Case 3", "art": "attack",
      "time": 15, "level": "Medium", "course": "case-attack",
      "line": "The link is full, the web server stops answering, and none of it looks like customers.",

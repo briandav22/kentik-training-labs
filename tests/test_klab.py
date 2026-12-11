@@ -9,7 +9,7 @@ import unittest
 
 os.environ["KLAB_HOME"] = tempfile.mkdtemp(prefix="klab-test-")
 
-from klab import cli, labs, netflow, site, sites, snmp, state, traffic   # noqa: E402
+from klab import blast, cli, labs, netflow, site, sites, snmp, state, traffic   # noqa: E402
 from klab.engine import Engine                                      # noqa: E402
 from giveaways import GIVEAWAYS                                     # noqa: E402
 
@@ -330,11 +330,12 @@ class ScenarioTest(unittest.TestCase):
     def test_case_addresses_follow_the_course_rules(self):
         import ipaddress
         docs = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
-        for ip in (sites.BAD_HOST, site.COLD_DEST):
+        for ip in (site.COLD_DEST,):
             self.assertTrue(any(ipaddress.ip_address(ip) in n for n in docs), ip)
         # The one exception (Brian, Dec 11, 2026): the updates come from a real Microsoft address, so Kentik's
         # built-in enrichment has something to name.
         self.assertTrue(ipaddress.ip_address(sites.UPDATE_SERVER) in ipaddress.ip_network("13.64.0.0/11"))
+        self.assertEqual((sites.BAD_HOST, blast.S3), ("143.255.14.147", "52.217.94.208"))   # case 2: C2 and S3
         self.assertIn(sites.TRAIL_LAPTOP, sites.users(sites.BY_ID["dns"]))
         self.assertIn(site.SCANNER, site.hosts("branch_users"))
 
