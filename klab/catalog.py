@@ -254,9 +254,9 @@ LABS = [     # type: List[Dict]
                "devices send to 9995. sudo python3 lab.py fix has the customer point the export at 9995. In the "
                "field there are two right fixes: the customer changes the export, or the agent listens on their port "
                "too. Kentik SE team: confirm where the agent's flow port is set."},
-    {"id": "questions", "track": "explore", "engine": 0, "label": "Explore", "title": "Twelve questions", "art": "questions",
+    {"id": "questions", "track": "explore", "engine": 0, "label": "Explore", "title": "Common questions", "art": "questions",
      "time": 25, "level": "Easy", "course": "twelve-questions",
-     "line": "The questions every SE gets asked, answered from your own data.",
+     "line": "Case 1 was one question. Here are the others customers ask, answered from your own data.",
      "goal": "Use Data Explorer on your own data. Name the group by, measure and filter each time.",
      "find": ["Who are the top talkers, and which application moves the most?", "What leaves for the internet?",
               "How much does the branch send to the HQ servers?"],
@@ -272,7 +272,7 @@ LABS = [     # type: List[Dict]
      "look": "A different table for each question, built by changing only the dimensions, the metric and the filters.",
      "stuck": "Start every question from the same query, filtered to the site Lab network, and change one thing "
               "at a time.",
-     "key": "Group by, measure, filter. Twelve questions, three moves.",
+     "key": "Group by, measure, filter. Every question is three moves.",
      "needs": ["agent", "devices"], "adds": [],
      "answer": "Top internet destination by bytes: software updates (13.64.0.221) or the shop (203.0.113.10). Top "
                "internal server: app-01 (10.1.60.25). DNS (UDP 53 to 198.51.100.53) has the most flows and the fewest "
