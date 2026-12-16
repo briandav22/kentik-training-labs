@@ -4,7 +4,8 @@ Ported from Brian's vxlanlab (vxlanlab/snmp.py) and cut down for routers: the sy
 ifXTable with counters taken from the traffic the device really carried, a Cisco-style CPU and memory so NMS
 has something to chart, and LLDP-MIB neighbors so an NMS can draw the links inside a site. Read-only. Also one SNMPv2c trap encoder, for the Branch outage site's linkDown and linkUp.
 
-A wrong community string gets no answer at all, as on a real router.
+A wrong community string gets no answer at all, as on a real router. The community with @ and a VLAN number
+(public@1) is answered like the community itself, as a Cisco does for its per-VLAN bridge tables.
 
 Python 3.4, standard library only. BER is encoded and decoded by hand.
 """
@@ -220,12 +221,92 @@ SYS_OBJECT_ID = (1, 3, 6, 1, 4, 1, 9, 1, 1861)
 SWITCH_OBJECT_ID = (1, 3, 6, 1, 4, 1, 9, 12, 3, 1, 3, 1060)   # cevChassisN3k3064, NEXUS 3064 in ranger's table
 SYS_OBJECT_IDS = {"switch": SWITCH_OBJECT_ID}
 ENT_PHYSICAL_ENTRY = (1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1)       # ENTITY-MIB entPhysicalEntry
+ENT_SENSOR_ENTRY = (1, 3, 6, 1, 2, 1, 99, 1, 1, 1)             # ENTITY-SENSOR-MIB entPhySensorEntry
+# The same sensors in CISCO-ENTITY-SENSOR-MIB, as a Cisco serves them in both: NetMRI's Environmental reads this
+# one for the Nexus switches and the standard one for the routers (Dec 16, 2026).
+CISCO_SENSOR_ENTRY = (1, 3, 6, 1, 4, 1, 9, 9, 91, 1, 1, 1, 1)  # entSensorValueEntry
+# What the chassis holds, for NetMRI's Environmental: an ASR 1001-X or a Nexus 3064 lists its sensors, fans and
+# power supplies here, and NetMRI marked Environmental Error on every device with only a chassis row (Dec 16,
+# 2026). (index, name, class, contained in, sensor (type, value, units) or None). Classes: 6 power supply, 7 fan,
+# 8 sensor. Sensor types: 8 celsius, 10 rpm. Each sits at parent position 2 or more, so Kentik's Nexus profile,
+# which keeps rows at parent position 0 or 1, still finds the one chassis.
+PARTS = [(2, "Temp: Inlet", 8, 1, (8, 24, "C")),
+         (3, "Fan Tray 1", 7, 1, None),
+         (4, "Fan Tray 1 Speed", 8, 3, (10, 7200, "RPM")),
+         (5, "Power Supply 1", 6, 1, None)]
 CHASSIS = {"switch": {"descr": "Nexus 3064 Chassis (simulated by the Kentik training labs)",
                       "model": "N3K-C3064PQ-10GX", "version": "7.0(3)I7(9)"}}
-SYS_DESCR = {"router": "Cisco IOS XE Software, router (simulated by the Kentik training labs)",
-             "switch": "Cisco NX-OS Software, switch (simulated by the Kentik training labs)",
-             "firewall": "Cisco Adaptive Security Appliance Software, firewall (simulated by the Kentik training labs)"}
+# Each says its software version the way the real one does: NetMRI reads the OS version from sysDescr and
+# recorded none for any device until it did (Dec 16, 2026). The start of each stays what Kentik's poller matches
+# its profile on ("Cisco NX-OS" for the Nexus profile).
+VERSIONS = {"router": "17.9.4a", "switch": "7.0(3)I7(9)", "firewall": "9.16(4)"}
+SYS_DESCR = {"router": "Cisco IOS XE Software, router, ASR1000 Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version "
+                       "17.9.4a, RELEASE SOFTWARE (simulated by the Kentik training labs)",
+             "switch": "Cisco NX-OS Software, switch, n3000 Software (n3000-uk9), Version 7.0(3)I7(9), RELEASE "
+                       "SOFTWARE (simulated by the Kentik training labs)",
+             "firewall": "Cisco Adaptive Security Appliance Software, firewall, Version 9.16(4) (simulated by the "
+                         "Kentik training labs)"}
+IMAGES = {"router": ("X86_64_LINUX_IOSD-UNIVERSALK9-M", "ASR1000"), "switch": ("n3000-uk9", "N3000"),
+          "firewall": ("asa9-16-4-smp-k8.bin", "ASA")}
+CISCO_IMAGE = (1, 3, 6, 1, 4, 1, 9, 9, 25, 1, 1, 1, 2)       # System: CISCO-IMAGE-MIB ciscoImageString
+CISCO_BUFFERS = (1, 3, 6, 1, 4, 1, 9, 2, 1)                 # OLD-CISCO-MEMORY-MIB buffer pools: total, free
+BUFFER_POOLS = {18: 50, 19: 49, 26: 25, 27: 25, 34: 50, 35: 50, 42: 10, 43: 10, 66: 0, 67: 0}
+BUFFER_FAIL = 47                                            # bufferFail: none
+IF_TABLE_LAST_CHANGE = (1, 3, 6, 1, 2, 1, 31, 1, 5, 0)      # IF-MIB ifTableLastChanged
+IF_STACK_LAST_CHANGE = (1, 3, 6, 1, 2, 1, 31, 1, 6, 0)
+DOT3_STATS = (1, 3, 6, 1, 2, 1, 10, 7, 2, 1)                # EtherLike-MIB dot3StatsTable: errors, all none
 MEMORY = 2147483648          # 2 GiB of processor memory
+# Routers and firewalls get a chassis row too: NetMRI's Inventory table reads one from every Cisco device and
+# fails without it (Dec 16, 2026: Error on every router, OK on the two switches).
+CHASSIS["router"] = {"descr": "ASR 1001-X Chassis (simulated by the Kentik training labs)",
+                     "model": "ASR1001-X", "version": "17.9.4a"}
+
+# What else NetMRI collects from a Cisco device, each a table its discovery marks Error when it finds nothing
+# (Dec 16, 2026, NetMRI 7.6.1, next to a real IOS router on the same NetMRI that answers all of them):
+IP_FORWARDING = (1, 3, 6, 1, 2, 1, 4, 1, 0)                 # System: 1, forwarding
+IP_DEFAULT_TTL = (1, 3, 6, 1, 2, 1, 4, 2, 0)
+SNMP_ENGINE = (1, 3, 6, 1, 6, 3, 10, 2, 1)                  # System: SNMP-FRAMEWORK-MIB snmpEngine
+CISCO_WHY_RELOAD = (1, 3, 6, 1, 4, 1, 9, 2, 1, 2, 0)        # System: OLD-CISCO-SYSTEM-MIB whyReload
+CISCO_CCM_HISTORY = (1, 3, 6, 1, 4, 1, 9, 9, 43, 1, 1)      # System: CISCO-CONFIG-MAN-MIB ccmHistory
+CISCO_ENVMON = (1, 3, 6, 1, 4, 1, 9, 9, 13, 1)              # CISCO-ENVMON-MIB (NetMRI doesn't ask for it)
+# Environmental: what NetMRI asks a Cisco router for is OLD-CISCO-CHASSIS-MIB, next to ENTITY-MIB and its
+# sensors (Dec 16, 2026, a capture of its hourly collection). A real c3725 on the same NetMRI answers the chassis
+# scalars and no sensors, and is OK; the devices answered neither and were Error.
+CISCO_CHASSIS = (1, 3, 6, 1, 4, 1, 9, 3, 6)                 # chassisType, chassisVersion, chassisId, romVersion
+IP_ROUTE_ENTRY = (1, 3, 6, 1, 2, 1, 4, 21, 1)               # Route: RFC 1213 ipRouteTable
+IP_CIDR_ROUTE_NUMBER = (1, 3, 6, 1, 2, 1, 4, 24, 3, 0)      # Route: IP-FORWARD-MIB ipCidrRouteTable
+IP_CIDR_ROUTE_ENTRY = (1, 3, 6, 1, 2, 1, 4, 24, 4, 1)
+IP_NET_TO_MEDIA = (1, 3, 6, 1, 2, 1, 4, 22, 1)              # ARP: ipNetToMediaTable
+CDP = (1, 3, 6, 1, 4, 1, 9, 9, 23, 1)                       # Neighbor: CISCO-CDP-MIB, next to LLDP
+CDP_CAPS = {"switch": b"\x00\x00\x00\x09"}                  # router and switch; the rest router (0x01)
+CDP_ROUTER = b"\x00\x00\x00\x01"
+VTP = (1, 3, 6, 1, 4, 1, 9, 9, 46, 1)                       # Vlans: CISCO-VTP-MIB, switches only
+VM_VLAN = (1, 3, 6, 1, 4, 1, 9, 9, 68, 1, 2, 2, 1, 2)       # Vlans: CISCO-VLAN-MEMBERSHIP-MIB vmVlan
+
+
+def _ip(s: str) -> Tuple[int, ...]:
+    return tuple(int(o) for o in s.split("."))
+
+
+def far_end(addr: str, mask: str) -> str:
+    """The other address in a /30: the device on the far side of a point-to-point link."""
+    a = int.from_bytes(socket.inet_aton(addr), "big")
+    net = a & int.from_bytes(socket.inet_aton(mask), "big")
+    return socket.inet_ntoa((net + (2 if a - net == 1 else 1)).to_bytes(4, "big"))
+
+
+def _default_route(dev: Dict) -> Optional[Tuple[int, str]]:
+    """(ifIndex, next hop) of the device's default route: the first internet link, else its WAN, uplink or
+    outside interface. The next hop is the neighbor's address on a link in sites.LINKS, else the /30's far end."""
+    addrs = dev.get("addrs") or {}
+    picks = [i for i, (_, _, alias) in dev["ifs"].items() if alias.startswith("Transit:")]
+    picks += [i for i, (_, _, alias) in dev["ifs"].items()
+              if any(w in alias.lower() for w in ("wan", "uplink", "outside"))]
+    for idx in picks:
+        if idx in addrs:
+            peer = (dev.get("lldp") or {}).get(idx)
+            return idx, peer["addr"] if peer else far_end(*addrs[idx])
+    return None
 
 
 def short_name(name: str) -> str:
@@ -316,12 +397,12 @@ def build_mib(name: str, dev: Dict, boot: float, counters: Optional[Dict] = None
     m.set(SYSTEM + (6, 0), OCTET_STRING, dev.get("site", ""))
     m.set(SYSTEM + (7, 0), INTEGER, 6 if dev["kind"] in ("router", "firewall") else 2)
 
-    # ENTITY-MIB: one chassis row, for the kinds whose Kentik profile reads it
-    chassis = CHASSIS.get(dev["kind"])
+    # ENTITY-MIB: one chassis row. Kentik's Nexus profile reads the switches'; NetMRI's Inventory reads every one.
+    chassis = CHASSIS.get(dev["kind"], CHASSIS["router"])
     if chassis:
         e = ENT_PHYSICAL_ENTRY
         m.set(e + (2, 1), OCTET_STRING, chassis["descr"])
-        m.set(e + (3, 1), OID, SYS_OBJECT_IDS[dev["kind"]])  # entPhysicalVendorType
+        m.set(e + (3, 1), OID, SYS_OBJECT_IDS.get(dev["kind"], SYS_OBJECT_ID))  # entPhysicalVendorType
         m.set(e + (4, 1), INTEGER, 0)                          # contained in nothing
         m.set(e + (5, 1), INTEGER, 3)                          # class: chassis
         m.set(e + (6, 1), INTEGER, 0)                          # parent position: ranger keeps 0 or 1 only
@@ -335,6 +416,38 @@ def build_mib(name: str, dev: Dict, boot: float, counters: Optional[Dict] = None
         m.set(e + (14, 1), OCTET_STRING, "")
         m.set(e + (15, 1), OCTET_STRING, "")
         m.set(e + (16, 1), INTEGER, 2)                         # field-replaceable: false
+        for pos, (idx, pname, cls, inside, sensor) in enumerate(PARTS, 2):
+            m.set(e + (2, idx), OCTET_STRING, pname)
+            m.set(e + (3, idx), OID, (0, 0))                   # no vendor type
+            m.set(e + (4, idx), INTEGER, inside)
+            m.set(e + (5, idx), INTEGER, cls)
+            m.set(e + (6, idx), INTEGER, pos)                  # parent position 2 and up: not the chassis
+            m.set(e + (7, idx), OCTET_STRING, pname)
+            for col in (8, 9, 10, 11, 13, 14, 15):
+                m.set(e + (col, idx), OCTET_STRING, "")
+            m.set(e + (12, idx), OCTET_STRING, "Cisco Systems, Inc.")
+            m.set(e + (16, idx), INTEGER, 1 if cls in (6, 7) else 2)   # fans and supplies are replaceable
+            if sensor:
+                kind, value, units = sensor
+                sv = value + (_seed(name, pname) % 5 if kind == 8 else (_seed(name, pname) % 200))
+                s_ = ENT_SENSOR_ENTRY
+                m.set(s_ + (1, idx), INTEGER, kind)
+                m.set(s_ + (2, idx), INTEGER, 9)               # scale: units
+                m.set(s_ + (3, idx), INTEGER, 0)               # precision
+                m.set(s_ + (4, idx), INTEGER, sv)
+                m.set(s_ + (5, idx), INTEGER, 1)               # ok
+                m.set(s_ + (6, idx), OCTET_STRING, units)
+                m.set(s_ + (7, idx), TIMETICKS, 0)
+                m.set(s_ + (8, idx), GAUGE32, 60000)           # updated every minute
+                c_ = CISCO_SENSOR_ENTRY
+                m.set(c_ + (1, idx), INTEGER, kind)
+                m.set(c_ + (2, idx), INTEGER, 9)               # scale: units
+                m.set(c_ + (3, idx), INTEGER, 0)
+                m.set(c_ + (4, idx), INTEGER, sv)
+                m.set(c_ + (5, idx), INTEGER, 1)               # ok
+                m.set(c_ + (6, idx), TIMETICKS, 0)
+                m.set(c_ + (7, idx), INTEGER, 60)              # seconds
+                m.set(c_ + (8, idx), INTEGER, inside)          # what it measures
 
     # IF-MIB ifTable and ifXTable
     ifs = dev["ifs"]
@@ -424,6 +537,134 @@ def build_mib(name: str, dev: Dict, boot: float, counters: Optional[Dict] = None
         m.set(LLDP_REM_MAN_ADDR + (4,) + addr, INTEGER, 0)
         m.set(LLDP_REM_MAN_ADDR + (5,) + addr, OID, (0, 0))
 
+    # The rest of what NetMRI collects from a Cisco device (the constants above say which table each is for).
+    # System: forwarding, the SNMP engine, why it last reloaded and when its config last changed (a minute after
+    # it booted, and saved then).
+    m.set(IP_FORWARDING, INTEGER, 1)
+    m.set(IP_DEFAULT_TTL, INTEGER, 255)
+    m.set(SNMP_ENGINE + (1, 0), OCTET_STRING, b"\x80\x00\x00\x09\x03" + mac(name, 0))  # Cisco's, from a MAC
+    m.set(SNMP_ENGINE + (2, 0), INTEGER, 1)
+    m.set_fn(SNMP_ENGINE + (3, 0), lambda: (INTEGER, int(max(0.0, time.time() - boot))))
+    m.set(SNMP_ENGINE + (4, 0), INTEGER, 1500)
+    m.set(CISCO_WHY_RELOAD, OCTET_STRING, "power-on")
+    kind = dev["kind"] if dev["kind"] in VERSIONS else "router"
+    image, family = IMAGES[kind]
+    for i, v in enumerate(("CW_BEGIN$-$", "CW_IMAGE$%s$" % image, "CW_FAMILY$%s$" % family,
+                           "CW_FEATURE$IP|IPV6$", "CW_VERSION$%s$" % VERSIONS[kind], "CW_MEDIA$RAM$",
+                           "CW_SYSDESCR$%s$" % SYS_DESCR[kind], "CW_END$%s$" % family), 1):
+        m.set(CISCO_IMAGE + (i,), OCTET_STRING, v)
+    for col in (1, 2, 3):                                      # running changed, running saved, startup changed
+        m.set(CISCO_CCM_HISTORY + (col, 0), TIMETICKS, 6000)
+
+    for col, v in BUFFER_POOLS.items():
+        m.set(CISCO_BUFFERS + (col, 0), INTEGER, v)
+    m.set(CISCO_BUFFERS + (BUFFER_FAIL, 0), INTEGER, 0)
+    m.set(IF_TABLE_LAST_CHANGE, TIMETICKS, 0)
+    m.set(IF_STACK_LAST_CHANGE, TIMETICKS, 0)
+    for idx in sorted(ifs):
+        m.set(DOT3_STATS + (1, idx), INTEGER, idx)             # dot3StatsIndex
+        for col in range(2, 12):                               # alignment, FCS, collisions ... all none
+            m.set(DOT3_STATS + (col, idx), COUNTER32, 0)
+        m.set(DOT3_STATS + (19, idx), INTEGER, 3)              # duplex: full
+
+    # Environmental: the old Cisco chassis scalars NetMRI reads, then CISCO-ENVMON-MIB's sensor, fan and supply.
+    m.set(CISCO_CHASSIS + (1, 0), INTEGER, 1)                  # chassisType: unknown (no old value fits)
+    m.set(CISCO_CHASSIS + (2, 0), OCTET_STRING, "1.0")
+    m.set(CISCO_CHASSIS + (3, 0), OCTET_STRING, "SIM%08X" % _seed(name, "serial"))   # as entPhysicalSerialNum
+    m.set(CISCO_CHASSIS + (4, 0), OCTET_STRING, "%s ROMMON" % VERSIONS.get(dev["kind"], VERSIONS["router"]))
+    env = CISCO_ENVMON
+    m.set(env + (3, 1, 2, 1), OCTET_STRING, "Inlet")
+    m.set(env + (3, 1, 3, 1), GAUGE32, 24 + _seed(name, "temp") % 8)
+    m.set(env + (3, 1, 4, 1), INTEGER, 60)
+    m.set(env + (3, 1, 5, 1), INTEGER, 0)
+    m.set(env + (3, 1, 6, 1), INTEGER, 1)                      # normal
+    m.set(env + (4, 1, 2, 1), OCTET_STRING, "Fan 1")
+    m.set(env + (4, 1, 3, 1), INTEGER, 1)
+    m.set(env + (5, 1, 2, 1), OCTET_STRING, "Power Supply 1")
+    m.set(env + (5, 1, 3, 1), INTEGER, 1)
+    m.set(env + (5, 1, 4, 1), INTEGER, 2)                      # AC
+
+    # ARP and Route: on each interface the device at the far end of its /30 (on a link in sites.LINKS, the
+    # neighbor itself, with its interface's MAC), each interface's own network, and a default route.
+    lldp = dev.get("lldp") or {}
+    routes = []                                                # (dest, mask, ifIndex, next hop, direct)
+    for idx, (ip, mask) in (dev.get("addrs") or {}).items():
+        peer = lldp.get(idx)
+        far, far_mac = (peer["addr"], mac(peer["name"], peer["ifindex"])) if peer else \
+            (far_end(ip, mask), mac(name + " far end", idx))
+        key = (idx,) + _ip(far)
+        m.set(IP_NET_TO_MEDIA + (1,) + key, INTEGER, idx)
+        m.set(IP_NET_TO_MEDIA + (2,) + key, OCTET_STRING, far_mac)
+        m.set(IP_NET_TO_MEDIA + (3,) + key, IP_ADDRESS, socket.inet_aton(far))
+        m.set(IP_NET_TO_MEDIA + (4,) + key, INTEGER, 3)        # dynamic
+        net = socket.inet_ntoa(bytes(a & b for a, b in zip(socket.inet_aton(ip), socket.inet_aton(mask))))
+        routes.append((net, mask, idx, ip, True))
+    default = _default_route(dev)
+    if default:
+        routes.append(("0.0.0.0", "0.0.0.0", default[0], default[1], False))
+    m.set(IP_CIDR_ROUTE_NUMBER, GAUGE32, len(routes))
+    for dest, mask, idx, hop, direct in routes:
+        r = IP_ROUTE_ENTRY
+        k = _ip(dest)
+        m.set(r + (1,) + k, IP_ADDRESS, socket.inet_aton(dest))
+        m.set(r + (2,) + k, INTEGER, idx)
+        m.set(r + (3,) + k, INTEGER, 0 if direct else 1)
+        for col in (4, 5, 6, 12):
+            m.set(r + (col,) + k, INTEGER, -1)
+        m.set(r + (7,) + k, IP_ADDRESS, socket.inet_aton(hop))
+        m.set(r + (8,) + k, INTEGER, 3 if direct else 4)      # direct or indirect
+        m.set(r + (9,) + k, INTEGER, 2 if direct else 3)      # local or netmgmt (a static route)
+        m.set(r + (10,) + k, INTEGER, 0)
+        m.set(r + (11,) + k, IP_ADDRESS, socket.inet_aton(mask))
+        m.set(r + (13,) + k, OID, (0, 0))
+        c = IP_CIDR_ROUTE_ENTRY
+        k = _ip(dest) + _ip(mask) + (0,) + _ip(hop)
+        for col, tag, v in ((1, IP_ADDRESS, socket.inet_aton(dest)), (2, IP_ADDRESS, socket.inet_aton(mask)),
+                            (3, INTEGER, 0), (4, IP_ADDRESS, socket.inet_aton(hop)), (5, INTEGER, idx),
+                            (6, INTEGER, 3 if direct else 4), (7, INTEGER, 2 if direct else 3), (8, INTEGER, 0),
+                            (9, OID, (0, 0)), (10, INTEGER, 0), (11, INTEGER, 0 if direct else 1),
+                            (12, INTEGER, -1), (13, INTEGER, -1), (14, INTEGER, -1), (15, INTEGER, -1),
+                            (16, INTEGER, 1)):
+            m.set(c + (col,) + k, tag, v)
+
+    # Neighbor: CDP as well as LLDP, as a Cisco runs both. The neighbor's address is the one the NMS knows it by.
+    m.set(CDP + (3, 1, 0), INTEGER, 1)                         # cdpGlobalRun: true
+    m.set(CDP + (3, 2, 0), INTEGER, 60)
+    m.set(CDP + (3, 3, 0), INTEGER, 180)
+    m.set(CDP + (3, 4, 0), OCTET_STRING, name)                 # cdpGlobalDeviceId
+    for idx, (ifname, _, _) in sorted(ifs.items()):
+        m.set(CDP + (1, 1, 1, 2, idx), INTEGER, 1)             # cdpInterfaceEnable
+        m.set(CDP + (1, 1, 1, 6, idx), OCTET_STRING, ifname)   # cdpInterfaceName
+    for idx, peer in sorted(lldp.items()):
+        k = (idx, 1)
+        cache = CDP + (2, 1, 1)
+        plat = CHASSIS.get(peer["kind"], CHASSIS["router"])["model"]
+        m.set(cache + (3,) + k, INTEGER, 1)                    # address type: IP
+        m.set(cache + (4,) + k, OCTET_STRING, socket.inet_aton(peer["ip"]))
+        m.set(cache + (5,) + k, OCTET_STRING, SYS_DESCR.get(peer["kind"], SYS_DESCR["router"]))
+        m.set(cache + (6,) + k, OCTET_STRING, peer["name"])
+        m.set(cache + (7,) + k, OCTET_STRING, peer["port"])
+        m.set(cache + (8,) + k, OCTET_STRING, "cisco " + plat)
+        m.set(cache + (9,) + k, OCTET_STRING, CDP_CAPS.get(peer["kind"], CDP_ROUTER))
+        m.set(cache + (11,) + k, INTEGER, 1)                   # native VLAN
+        m.set(cache + (12,) + k, INTEGER, 3)                   # full duplex
+
+    # Vlans, on switches: VLAN 1 and one access VLAN per interface that isn't a link or an uplink.
+    if dev["kind"] == "switch":
+        m.set(VTP + (2, 1, 1, 2, 1), OCTET_STRING, "lab")      # managementDomainName
+        vlans = [(1, "default")]
+        for idx, (_, _, alias) in sorted(ifs.items()):
+            if idx not in lldp and "uplink" not in alias.lower():
+                vid = 10 * (len(vlans) + 1)
+                vlans.append((vid, alias.split(":")[0].strip() or "vlan%d" % vid))
+                m.set(VM_VLAN + (idx,), INTEGER, vid)
+        for vid, vname in vlans:
+            v = VTP + (3, 1, 1)
+            m.set(v + (2, 1, vid), INTEGER, 1)                 # operational
+            m.set(v + (3, 1, vid), INTEGER, 1)                 # ethernet
+            m.set(v + (4, 1, vid), OCTET_STRING, vname)
+            m.set(v + (5, 1, vid), INTEGER, 1500)
+
     # A Cisco-style CPU that follows the traffic, and memory that barely moves.
     base = 4 + _seed(name, "cpu") % 7
 
@@ -458,7 +699,7 @@ class Agent(object):
             req = decode_request(buf)
         except Exception:           # garbage on the port: ignore it, like a real agent
             return None
-        if req.version not in (0, 1) or req.community != self.community:
+        if req.version not in (0, 1) or not self.knows(req.community):
             return None             # unknown version or wrong community: real agents stay silent
         self.requests += 1
         v1 = req.version == 0
@@ -487,6 +728,15 @@ class Agent(object):
         if req.pdu_type == SET:
             return self._error(req, NO_SUCH_NAME if v1 else NOT_WRITABLE, 1)
         return None
+
+    def knows(self, community: bytes) -> bool:
+        """The community, or the community with @ and a VLAN number, as a Cisco takes it for the VLAN's bridge
+        tables. NetMRI asks for those with public@1 (Dec 16, 2026); with no answer it waits out every request, and
+        a poll of one device took many minutes. The device has no bridge tables, so it answers as for public."""
+        if community == self.community:
+            return True
+        base, at, vlan = community.partition(b"@")
+        return bool(at) and base == self.community and vlan.isdigit() and 1 <= int(vlan) <= 4094
 
     def _error(self, req: Request, status: int, index: int) -> bytes:
         return encode_response(req.version, req.community, req.request_id,

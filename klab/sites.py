@@ -169,8 +169,8 @@ LINKS = [
 
 
 def _neighbors(devs: "OrderedDict[str, Dict]") -> None:
-    """Each device's LLDP neighbors: d["lldp"] {ifIndex: the device on the other end, its ip, kind, ifIndex,
-    interface name and description}."""
+    """Each device's neighbors, for LLDP, CDP and ARP: d["lldp"] {ifIndex: the device on the other end, its ip,
+    kind, ifIndex, interface name, description and that interface's address}."""
     for d in devs.values():
         d["lldp"] = OrderedDict()
     for a, b in LINKS:
@@ -179,7 +179,7 @@ def _neighbors(devs: "OrderedDict[str, Dict]") -> None:
                 p = devs[there]
                 name, _, alias = p["ifs"][peer_idx]
                 devs[here]["lldp"][idx] = {"name": there, "ip": p["ip"], "kind": p["kind"], "ifindex": peer_idx,
-                                           "port": name, "desc": alias}
+                                           "port": name, "desc": alias, "addr": p["addrs"][peer_idx][0]}
 
 
 def _addresses(devs: "OrderedDict[str, Dict]") -> None:
